@@ -100,12 +100,14 @@ try {
       assert.equal(ordinary.headers.get('X-Cache-Render-Status'), 'MISS');
     });
 
-    await test('only authenticated diagnostics expose the escaped error stack', async () => {
-      const url = `${origin}/en/error`;
+    await test('production restricts error details and redacts request secrets', async () => {
+      const url = `${origin}/en/error?api_key=private-query&tab=%3Cscript%3E`;
       const response = await fetch(url, {
         headers: {
+          'Accept-Language': 'de-CH',
           Authorization: 'Bearer test-credential',
-          Cookie: `DEBUG_TOKEN=${debugToken}`,
+          Cookie: `DEBUG_TOKEN=${debugToken}; session=private-cookie`,
+          'X-Custom': 'private-header',
         },
       });
       assert.equal(response.status, 500);
@@ -114,15 +116,20 @@ try {
       const requestId = response.headers.get('X-Request-ID');
       assert.ok(requestId && html.includes(requestId));
       assert.match(html, /Error: Render failed &lt;script&gt;.*\n\s+at /u);
+      assert.match(html, /&quot;tab&quot;: &quot;&lt;script&gt;&quot;/u);
+      assert.match(html, /accept-language.*de-CH/u);
       assertIsDebugResponseSafe(html);
-      assert.doesNotMatch(html, /test-credential|<script>/u);
+      assert.doesNotMatch(
+        html,
+        /test-credential|private-query|private-cookie|private-header|<script|INITIAL_STATE/u,
+      );
       const ordinary = await fetch(url, {
         headers: { DEBUG_TOKEN: randomUUID() },
       });
       assert.equal(ordinary.status, 500);
       assert.doesNotMatch(
         await ordinary.text(),
-        /Render failed|server-info|<pre|REDIS_HOST/u,
+        /Render failed|server-info|<pre|REDIS_HOST|SSR context|HTTP request/u,
       );
     });
 
@@ -160,6 +167,23 @@ try {
           env.CLIENT_API_URL,
       );
     });
+  });
+
+  await test('development shows SSR error details without a token', async () => {
+    const previous = env.DEBUG;
+    env.DEBUG = true;
+    try {
+      const response = await fetch(`${origin}/en/error?tab=preview`);
+      const html = await response.text();
+      assert.equal(response.status, 500);
+      assert.match(html, /<h1>Render failed &lt;script&gt;/u);
+      assert.match(html, /SSR context.*isRenderCacheEnabled/su);
+      assert.match(html, /&quot;tab&quot;: &quot;preview&quot;/u);
+      assert.match(html, /HTTP request.*httpVersion/su);
+      assertIsDebugResponseSafe(html);
+    } finally {
+      env.DEBUG = previous;
+    }
   });
 
   await suite('SSR cache', async () => {

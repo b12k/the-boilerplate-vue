@@ -1,9 +1,14 @@
 import type { AxiosError } from 'axios';
 import type { NextFunction, Request, Response } from 'express';
 
-import { SsrResponseTimeoutError } from '@server/utils';
+import {
+  formatDebugJson,
+  redactText,
+  SsrResponseTimeoutError,
+} from '@server/utils';
+import { pick } from 'es-toolkit/object';
 
-import { getDebugDetails } from './context.middleware';
+import { getContext, getDebugDetails } from './context.middleware';
 import { htmlSecurityMiddleware } from './helmet.middleware';
 
 const MIN_ERROR_STATUS = 400;
@@ -52,8 +57,31 @@ export function errorMiddleware(
         code <= MAX_ERROR_STATUS,
     ) ?? 500;
 
-  response.status(responseCode).render('500', {
-    debug: getDebugDetails(request, error),
+  const debug = getDebugDetails(request);
+  if (!debug) {
+    response.status(responseCode).render('500', { responseCode });
+    return;
+  }
+
+  response.status(responseCode).render('debug', {
+    context: formatDebugJson(getContext()),
+    debug,
+    message: redactText(error.message),
+    nonce: request.nonce,
+    request: formatDebugJson({
+      headers: pick(request.headers, [
+        'accept',
+        'accept-encoding',
+        'accept-language',
+        'content-type',
+        'host',
+        'user-agent',
+      ]),
+      httpVersion: request.httpVersion,
+      method: request.method,
+      protocol: request.protocol,
+    }),
     responseCode,
+    stack: redactText(error.stack ?? error.message),
   });
 }

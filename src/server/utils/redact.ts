@@ -90,6 +90,10 @@ function redactPayload(payload: unknown): unknown {
   return payload;
 }
 
+function formatDebugJson(payload: Record<string, unknown>) {
+  return JSON.stringify(redactPayload(payload), undefined, '  ');
+}
+
 function getDebugEnv(settings: Record<string, unknown>) {
   const visible: Record<string, unknown> = {};
   let hiddenCount = 0;
@@ -108,4 +112,10 @@ function redactLog(logLine: string) {
   }
 }
 
-export { decodeUrlComponent, getDebugEnv, redactLog, redactText };
+export {
+  decodeUrlComponent,
+  formatDebugJson,
+  getDebugEnv,
+  redactLog,
+  redactText,
+};

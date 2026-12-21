@@ -20,7 +20,7 @@ function getContext() {
   throw new Error('Missing request context');
 }
 
-function getDebugDetails(request: Request, error?: Error) {
+function getDebugDetails(request: Request) {
   const context = contextStorage.getStore();
   return (
     context?.isDebug && {
@@ -36,7 +36,6 @@ function getDebugDetails(request: Request, error?: Error) {
       lang: context.lang,
       requestId: redactText(request.requestId),
       route: redactText(`${request.method} ${context.baseUrl}${context.url}`),
-      stack: error && redactText(error.stack ?? error.message),
     }
   );
 }

@@ -16,7 +16,9 @@ SSR and the browser use the same `context.env`. Only validated or derived keys s
 
 Development enables the SSR panel automatically. In production, set `DEBUG_TOKEN` to a private UUID and send the matching token with the request. Prefer a header: a token in a URL can reach logs and browser history. The server reads controls from cookies, headers and query parameters, in that order. It removes them from the public URL and query in the initial state.
 
-The server renders the panel directly in diagnostic HTML. It shows the effective settings for this request and a `Not shown: N` count for names excluded by the private name filter. The error page also shows the escaped stack trace. Use `X-Request-ID` to find the corresponding logs. The panel and stack stay out of Pinia and the shared render cache.
+The server renders the panel directly in diagnostic HTML. It shows the effective settings for this request and a `Not shown: N` count for names excluded by the private name filter.
+
+On an SSR failure, [debug.njk](../src/server/views/debug.njk) shows the message and stack trace. Expand **SSR context** to inspect query parameters, device and cache decisions, **HTTP request** for protocol and selected headers, or **SSR** for server settings. Match the request ID to `X-Request-ID` in the logs. The page omits cookies and authorization headers and works offline. In development, it reloads when the server restarts. Production requests without a valid token receive a generic error page.
 
 Send `ENV_OVERRIDES` as a JSON object. For example, `{"CACHE_RENDER":false}` bypasses the render cache for this request. To test a different API path, use `{"CLIENT_API_URL":"https://api.example.com/preview"}` if your configured API is on `https://api.example.com`.
 
