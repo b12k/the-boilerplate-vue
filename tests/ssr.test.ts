@@ -181,6 +181,8 @@ try {
       assert.equal(ordinary.headers.get('Cache-Control'), 'no-store');
       const html = await ordinary.text();
       assert.match(html, /<span>500<\/span>/u);
+      assert.match(html, /src="data:image\/svg\+xml;base64,PHN2Zy/u);
+      assert.match(html, /We couldn’t load this page/u);
       assert.match(html, /<a href="\/">Back to home<\/a>/u);
       assert.doesNotMatch(
         html,

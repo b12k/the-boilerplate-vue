@@ -23,7 +23,8 @@
       li, li::marker, .size { color: var(--pico-muted-color); }
       li + li { margin-top: 0.6rem; }
       #frames strong { display: block; }
-      .panel summary { line-height: 1.6; }
+      .panel summary { margin: 0; line-height: 1.6; }
+      .panel summary::after { display: inline-block; float: none; vertical-align: middle; }
       details > :not(summary) { margin-left: 1.4em; }
       .key { color: #93c5fd; }
       .string { color: #a6dfb5; }
