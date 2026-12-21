@@ -160,6 +160,9 @@ try {
       assert.match(html, /rawHeaders.*trace-header/su);
       assert.match(html, /trace&quot;: \{.*123n.*\[Reference: \$\].*preview/su);
       assert.match(html, /cause.*Upstream unavailable.*UPSTREAM_FAILURE/su);
+      assert.match(html, /<textarea[^>]+>Diagnose the root cause/u);
+      assert.match(html, />Copy prompt<\/button>/u);
+      assert.doesNotMatch(html, /Copy stack|Copy JSON/u);
       assertIsDebugResponseSafe(html);
       assert.doesNotMatch(
         html,
@@ -178,7 +181,7 @@ try {
       assert.match(html, /<a href="\/">Back to home<\/a>/u);
       assert.doesNotMatch(
         html,
-        /Render failed|<pre|<script|<link|REDIS_HOST|SSR diagnostics|UPSTREAM_FAILURE|private-query|Request ID/u,
+        /Render failed|<pre|<script|<link|<textarea|REDIS_HOST|SSR diagnostics|UPSTREAM_FAILURE|private-query|Request ID/u,
       );
     });
 

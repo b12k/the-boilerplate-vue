@@ -20,7 +20,9 @@ The server renders the panel directly in diagnostic HTML. It shows the effective
 
 On an SSR failure, [500-debug.njk](../src/server/views/500-debug.njk) shows numbered stack frames beside a searchable inspector. **Request** includes all request headers, computed HTTP properties and enumerable fields added by middleware. **Context** shows SSR state and cache decisions. **Error** includes the cause and custom fields. **Environment** shows effective settings. Use the request ID to find related logs.
 
-Expand nested fields or filter by key or value. **Copy JSON** copies the entire active tab, including collapsed fields. Repeated objects point to their first occurrence. The inspector masks credentials, cookies and sensitive fields, including duplicate values in raw headers. Custom data may still be confidential. Review the report before sharing it.
+Expand nested fields or filter by key or value. Repeated objects point to their first occurrence. The inspector masks credentials, cookies and sensitive fields, including duplicate values in raw headers.
+
+**Agent prompt** combines a root cause analysis request with the HTTP status, route, request ID and all four tabs, including the full stack. Filters and collapsed sections do not affect the report. Review the editable text for confidential data before using **Copy prompt**. The page never sends it to an agent.
 
 Both error pages are self-contained. The diagnostic page reloads when the development server restarts. Production requests without a valid token receive [500.njk](../src/server/views/500.njk), a static page without scripts or diagnostic data.
 
