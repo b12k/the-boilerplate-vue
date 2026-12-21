@@ -60,7 +60,7 @@ function redactText(text: string) {
       `$<scheme>${REDACTED}@`,
     )
     .replaceAll(
-      /(?<separator>[?&])(?<parameterName>[^=&#\s]+)=[^&#\s]*/gu,
+      /(?<separator>^|[?&])(?<parameterName>[^?=&#\s]+)=[^&#\s]*/gu,
       (queryParameter: string, separator: string, parameterName: string) =>
         checkIsSensitiveField(decodeUrlComponent(parameterName))
           ? `${separator}${parameterName}=${REDACTED}`
@@ -90,10 +90,6 @@ function redactPayload(payload: unknown): unknown {
   return payload;
 }
 
-function formatDebugJson(payload: Record<string, unknown>) {
-  return JSON.stringify(redactPayload(payload), undefined, '  ');
-}
-
 function getDebugEnv(settings: Record<string, unknown>) {
   const visible: Record<string, unknown> = {};
   let hiddenCount = 0;
@@ -113,9 +109,10 @@ function redactLog(logLine: string) {
 }
 
 export {
+  checkIsSensitiveField,
   decodeUrlComponent,
-  formatDebugJson,
   getDebugEnv,
+  REDACTED,
   redactLog,
   redactText,
 };

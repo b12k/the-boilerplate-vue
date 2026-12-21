@@ -3,9 +3,62 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
     <title>{{ responseCode }} · Unable to load the page</title>
+    <style>
+      body {
+        display: grid;
+        min-height: 100vh;
+        min-height: 100dvh;
+        margin: 0;
+        place-items: center;
+        background: #0d1016;
+        color: #f2f5fa;
+        font: 16px/1.5 system-ui, sans-serif;
+        text-align: center;
+      }
+
+      main { padding: 2rem 1.5rem; }
+
+      span {
+        padding: 4px 12px;
+        border: 1px solid #743d43;
+        border-radius: 6px;
+        background: #331f27;
+        color: #ff9c97;
+        font: 600 14px monospace;
+      }
+
+      h1 {
+        margin: 1.5rem 0 0.75rem;
+        font-size: clamp(1.75rem, 4vw, 2.5rem);
+        letter-spacing: -0.035em;
+        line-height: 1.2;
+      }
+
+      p { margin: 0 0 2rem; color: #aab6c9; }
+
+      a {
+        display: inline-block;
+        padding: 12px 20px;
+        border-radius: 8px;
+        background: #66e3b3;
+        color: #0d1016;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      a:hover { background: #8af1c9; }
+      a:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+    </style>
   </head>
   <body>
-    <p>Unable to load the page. Please try again later.</p>
+    <main>
+      <span>{{ responseCode }}</span>
+      <h1>We couldn’t load this page</h1>
+      <p>Please try again in a few minutes.</p>
+      <a href="/">Back to home</a>
+    </main>
   </body>
 </html>

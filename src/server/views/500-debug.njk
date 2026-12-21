@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ responseCode }} · {{ errorName }} · SSR diagnostics</title>
+    <style>
+      :root {
+        color-scheme: dark;
+
+        --line: #2c333f;
+        --muted: #9ca9bc;
+        --accent: #66e3b3;
+        --coral: #ff8b82;
+        --mono: "Cascadia Code", "SFMono-Regular", consolas, monospace;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        background: #0d1016;
+        color: #f2f5fa;
+        font: 14px/1.5 system-ui, sans-serif;
+        overflow-wrap: anywhere;
+      }
+
+      .wrap { width: min(92%, 1320px); margin: auto; }
+      .bar { display: flex; align-items: center; gap: 12px; }
+      header { border-bottom: 1px solid var(--line); }
+      header .bar { height: 64px; font-size: 16px; }
+      code, pre, .panel, li { font: 13px/1.6 var(--mono); }
+      pre { padding: 0 20px; white-space: pre-wrap; }
+      strong { font-weight: 600; }
+      svg { flex: none; }
+      main svg { fill: none; stroke: currentcolor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+      .mode {
+        margin-left: auto;
+        color: var(--muted);
+        font-size: 13px;
+        text-transform: capitalize;
+      }
+
+      .mode::before {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        margin: 0 9px 2px 0;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 0 4px #66e3b314;
+        content: "";
+      }
+
+      .summary { padding: clamp(26px, 4vw, 54px) 0 32px; }
+      .name { color: var(--coral); font-weight: 600; }
+
+      .status {
+        padding: 3px 9px;
+        border: 1px solid #743d43;
+        border-radius: 6px;
+        background: #331f27;
+        color: #ff9c97;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      h1 {
+        margin: 13px 0 17px;
+        font-size: clamp(24px, 2.7vw, 38px);
+        font-weight: 600;
+        letter-spacing: -0.035em;
+        line-height: 1.25;
+      }
+
+      .metadata { flex-wrap: wrap; justify-content: space-between; color: var(--muted); }
+      .route { color: var(--accent); }
+      .id, .id code { font-size: 12px; }
+      .id code { margin-left: 6px; }
+
+      .columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 20px;
+        padding-bottom: 32px;
+      }
+
+      section {
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 13px;
+        background: #141922;
+      }
+
+      .heading {
+        min-height: 54px;
+        padding: 0 18px;
+        border-bottom: 1px solid var(--line);
+        background: #191f2a;
+      }
+
+      .heading svg, .tools, li span { color: var(--muted); }
+      #count { color: var(--muted); font: 12px var(--mono); }
+      button, input { border: 0; background: none; color: inherit; font: inherit; }
+      button { padding: 6px 0; cursor: pointer; }
+      button:hover { color: white; }
+      button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+      .copy { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+      .copy::before {
+        display: inline-block;
+        width: 9px;
+        height: 10px;
+        margin-right: 8px;
+        border: 1px solid;
+        border-radius: 2px;
+        box-shadow: -3px -3px 0 -1px #191f2a, -3px -3px;
+        content: "";
+        vertical-align: -1px;
+      }
+
+      .columns:has(#tabs:not([hidden])) section {
+        display: flex;
+        max-height: max(520px, 70vh);
+        flex-direction: column;
+      }
+
+      .heading, .tools { flex: none; }
+      ol, .panel { margin: 0; padding: 0; overflow: auto; scrollbar-color: #3f4959 transparent; }
+      ol { counter-reset: frame; }
+      li { position: relative; padding: 14px 16px 14px 56px; list-style: none; }
+      li + li { border-top: 1px solid #262e3a; }
+      li::before { position: absolute; left: 19px; color: #8593a8; content: counter(frame, decimal-leading-zero); counter-increment: frame; }
+      li:first-child { background: #ff76700b; box-shadow: inset 3px 0 var(--coral); }
+      li:first-child::before { color: var(--coral); }
+      li span { display: block; margin-top: 3px; font-size: 12px; }
+      #tabs { gap: clamp(12px, 2vw, 30px); overflow: auto; }
+      #tabs button { align-self: stretch; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 500; }
+      #tabs button:is(:hover, [aria-pressed="true"]) { border-color: var(--accent); color: var(--accent); }
+      .tools { padding: 14px 18px 4px; font-size: 13px; }
+      label { min-width: 0; flex: 1; padding: 6px 11px; border: 1px solid var(--line); border-radius: 7px; background: #0f131b; }
+      label:focus-within { border-color: var(--accent); }
+      input { width: 100%; min-width: 0; outline: 0; color: #f2f5fa; }
+      input::placeholder { color: #8997ab; }
+      .panel { padding: 14px 19px; color: #b7ccff; }
+      .panel p { color: var(--muted); }
+      .panel div, summary { padding: 3px 0; }
+      .panel div { padding-left: 17px; }
+      summary { cursor: pointer; }
+      summary:hover { color: white; }
+      summary::marker, summary span { color: var(--muted); }
+      details > :not(summary) { margin-left: 8px; padding-left: 15px; border-left: 1px solid #303947; }
+      .string { color: #9ce0ba; }
+      .number { color: #f5bf81; }
+      .boolean, .object { color: #c6abff; }
+      [hidden] { display: none; }
+
+      @media (width <= 880px) {
+        .columns { grid-template-columns: minmax(0, 1fr); }
+        .heading { padding: 0 12px; font-size: 13px; }
+        .panel { padding: 12px; }
+        .tools { padding-inline: 12px; }
+        .summary { padding-block: 24px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <svg width="26" height="28" viewBox="0 0 34 36" aria-hidden="true">
+          <path fill="#247c67" d="m1 25 16 9 16-9-5-3-11 6-11-6z"/>
+          <path fill="#37b48e" d="m1 17 16 9 16-9-5-3-11 6-11-6z"/>
+          <path fill="#68e7b3" d="m1 10 16 9 16-9-16-9z"/>
+        </svg>
+        <strong>SSR diagnostics</strong>
+        <span class="mode">{{ debug.env.visible.NODE_ENV }}</span>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="summary">
+        <div class="bar">
+          <span class="status">{{ responseCode }} {{ responseStatus }}</span>
+          <code class="name">{{ errorName }}</code>
+        </div>
+        <h1>{{ message }}</h1>
+        <div class="bar metadata">
+          <code class="route">{{ debug.route }}</code>
+          <span class="id">Request ID <code>{{ debug.requestId }}</code></span>
+        </div>
+      </div>
+      <div class="columns">
+        <section aria-label="Stack trace">
+          <div class="bar heading">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>
+            </svg>
+            <strong>Stack trace</strong>
+            <span id="count"></span>
+            <button type="button" class="copy" data-source="stack" hidden>Copy stack</button>
+          </div>
+          <pre id="stack">{{ stack }}</pre>
+          <ol id="frames"></ol>
+        </section>
+        <section aria-label="Inspector">
+          <div id="tabs" class="bar heading" hidden>
+            {% for panel in panels %}
+              <button type="button" aria-controls="{{ panel.label }}">{{ panel.label }}</button>
+            {% endfor %}
+          </div>
+          <div class="bar tools" hidden>
+            <label class="bar">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+              </svg>
+              <input type="search" placeholder="Filter keys and values" aria-label="Filter keys and values">
+            </label>
+            <button type="button" class="copy" hidden>Copy JSON</button>
+          </div>
+          {% for panel in panels %}
+            <div id="{{ panel.label }}" class="panel">
+              <strong>{{ panel.label }}</strong>
+              {% if panel.label == 'Environment' %}
+                <p>Not shown: {{ debug.env.hiddenCount }}</p>
+              {% endif %}
+              <pre>{{ panel.json }}</pre>
+            </div>
+          {% endfor %}
+        </section>
+      </div>
+    </main>
+    <script nonce="{{ nonce }}">
+      {% if liveReloadPath %}
+        const stream = new EventSource('/{{ liveReloadPath }}');
+        stream.onerror = () => {
+          stream.onmessage = () => location.reload();
+        };
+      {% endif %}
+
+      const stack = document.querySelector('#stack');
+      const frames = stack.textContent.split(/\n\s+at /).slice(1);
+      const list = document.querySelector('#frames');
+      const tabs = document.querySelector('#tabs');
+      const filter = document.querySelector('input[type="search"]');
+      const panels = document.querySelectorAll('.panel');
+      const content = document.createElement('article');
+      let activePanel;
+      let entries;
+
+      function element(tag, text, className = '') {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        node.className = className;
+        return node;
+      }
+
+      for (const frame of frames) {
+        const parts = frame.match(/^(.+?) \((.+)\)$/);
+        const row = element('li', parts ? parts[1] : frame);
+        if (parts) row.append(element('span', parts[2]));
+        list.append(row);
+      }
+      if (frames.length) {
+        stack.hidden = true;
+        document.querySelector('#count').textContent = frames.length;
+      }
+
+      function renderBranch(entries, search, depth = 0) {
+        const branch = document.createDocumentFragment();
+        for (const [key, value] of entries) {
+          const matchesKey = key.toLowerCase().includes(search);
+          if (value !== null && typeof value === 'object') {
+            const children = Object.entries(value);
+            const nested = renderBranch(children, matchesKey ? '' : search, depth + 1);
+            if (!matchesKey && !nested.childElementCount) continue;
+            const group = document.createElement('details');
+            const summary = element('summary', key + ' ');
+            const count = children.length;
+            summary.append(element('span', Array.isArray(value) ? `[${count}]` : `{${count}}`));
+            group.open = Boolean(search) || (depth === 0 && ['headers', 'query', 'params'].includes(key) && count > 0);
+            group.append(summary, nested);
+            branch.append(group);
+          } else {
+            const text = JSON.stringify(value);
+            if (!matchesKey && !text.toLowerCase().includes(search)) continue;
+            const row = element('div', key + ': ');
+            row.append(element('span', text, typeof value));
+            branch.append(row);
+          }
+        }
+        return branch;
+      }
+
+      function renderTree() {
+        const tree = renderBranch(entries, filter.value.trim().toLowerCase());
+        content.replaceChildren(tree.childElementCount ? tree : element('p', 'No matching fields'));
+        activePanel.scrollTop = 0;
+      }
+
+      for (const tab of tabs.children) {
+        tab.onclick = () => {
+          for (const button of tabs.children) button.setAttribute('aria-pressed', String(tab === button));
+          activePanel = document.getElementById(tab.getAttribute('aria-controls'));
+          for (const panel of panels) panel.hidden = panel !== activePanel;
+          const source = activePanel.querySelector('pre');
+          entries = Object.entries(JSON.parse(source.textContent));
+          activePanel.append(content);
+          source.hidden = true;
+          activePanel.querySelector('strong').hidden = true;
+          filter.value = '';
+          renderTree();
+        };
+      }
+      filter.oninput = renderTree;
+      tabs.firstElementChild.click();
+      tabs.hidden = false;
+      document.querySelector('.tools').hidden = false;
+
+      for (const button of document.querySelectorAll('.copy')) {
+        if (!navigator.clipboard) continue;
+        button.hidden = false;
+        const label = button.textContent;
+        button.onclick = async () => {
+          const source = button.dataset.source ? stack : activePanel.querySelector('pre');
+          try {
+            await navigator.clipboard.writeText(source.textContent);
+            button.textContent = 'Copied';
+          } catch {
+            button.textContent = 'Copy blocked';
+          }
+          setTimeout(() => { button.textContent = label; }, 1600);
+        };
+      }
+    </script>
+  </body>
+</html>

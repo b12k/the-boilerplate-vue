@@ -100,39 +100,6 @@ try {
       assert.equal(ordinary.headers.get('X-Cache-Render-Status'), 'MISS');
     });
 
-    await test('production restricts error details and redacts request secrets', async () => {
-      const url = `${origin}/en/error?api_key=private-query&tab=%3Cscript%3E`;
-      const response = await fetch(url, {
-        headers: {
-          'Accept-Language': 'de-CH',
-          Authorization: 'Bearer test-credential',
-          Cookie: `DEBUG_TOKEN=${debugToken}; session=private-cookie`,
-          'X-Custom': 'private-header',
-        },
-      });
-      assert.equal(response.status, 500);
-      assert.equal(response.headers.get('Cache-Control'), 'no-store');
-      const html = await response.text();
-      const requestId = response.headers.get('X-Request-ID');
-      assert.ok(requestId && html.includes(requestId));
-      assert.match(html, /Error: Render failed &lt;script&gt;.*\n\s+at /u);
-      assert.match(html, /&quot;tab&quot;: &quot;&lt;script&gt;&quot;/u);
-      assert.match(html, /accept-language.*de-CH/u);
-      assertIsDebugResponseSafe(html);
-      assert.doesNotMatch(
-        html,
-        /test-credential|private-query|private-cookie|private-header|<script|INITIAL_STATE/u,
-      );
-      const ordinary = await fetch(url, {
-        headers: { DEBUG_TOKEN: randomUUID() },
-      });
-      assert.equal(ordinary.status, 500);
-      assert.doesNotMatch(
-        await ordinary.text(),
-        /Render failed|server-info|<pre|REDIS_HOST|SSR context|HTTP request/u,
-      );
-    });
-
     await test('only authorized, same-origin overrides change the API URL', async () => {
       const url = `${origin}/en/`;
       const apiUrl = 'https://api.example.test/preview';
@@ -169,21 +136,68 @@ try {
     });
   });
 
-  await test('development shows SSR error details without a token', async () => {
-    const previous = env.DEBUG;
-    env.DEBUG = true;
-    try {
-      const response = await fetch(`${origin}/en/error?tab=preview`);
-      const html = await response.text();
+  await suite('Error diagnostics', async () => {
+    await test('production restricts error details and redacts duplicate credentials', async () => {
+      const url = `${origin}/en/error?api_key=private-query&tab=%3Cscript%3E`;
+      const response = await fetch(url, {
+        headers: {
+          'Accept-Language': 'de-CH',
+          Authorization: 'Bearer test-credential',
+          Cookie: `DEBUG_TOKEN=${debugToken}; session=private-cookie`,
+          'X-Api-Key': 'private-header',
+          'X-Custom': 'trace-header',
+        },
+      });
       assert.equal(response.status, 500);
-      assert.match(html, /<h1>Render failed &lt;script&gt;/u);
-      assert.match(html, /SSR context.*isRenderCacheEnabled/su);
-      assert.match(html, /&quot;tab&quot;: &quot;preview&quot;/u);
-      assert.match(html, /HTTP request.*httpVersion/su);
+      assert.equal(response.headers.get('Cache-Control'), 'no-store');
+      const html = await response.text();
+      const requestId = response.headers.get('X-Request-ID');
+      assert.ok(requestId && html.includes(requestId));
+      assert.match(html, /Error: Render failed &lt;script&gt;.*\n\s+at /u);
+      assert.match(html, /&quot;tab&quot;: &quot;&lt;script&gt;&quot;/u);
+      assert.match(html, /accept-language.*de-CH/u);
+      assert.match(html, /x-custom.*trace-header/u);
+      assert.match(html, /rawHeaders.*trace-header/su);
+      assert.match(html, /trace&quot;: \{.*123n.*\[Reference: \$\].*preview/su);
+      assert.match(html, /cause.*Upstream unavailable.*UPSTREAM_FAILURE/su);
       assertIsDebugResponseSafe(html);
-    } finally {
-      env.DEBUG = previous;
-    }
+      assert.doesNotMatch(
+        html,
+        /test-credential|private-query|private-cookie|private-header|private-upstream|<script>|INITIAL_STATE/u,
+      );
+    });
+
+    await test('the public error page works without scripts or diagnostic data', async () => {
+      const ordinary = await fetch(`${origin}/en/error?tab=private-query`, {
+        headers: { DEBUG_TOKEN: randomUUID() },
+      });
+      assert.equal(ordinary.status, 500);
+      assert.equal(ordinary.headers.get('Cache-Control'), 'no-store');
+      const html = await ordinary.text();
+      assert.match(html, /<span>500<\/span>/u);
+      assert.match(html, /<a href="\/">Back to home<\/a>/u);
+      assert.doesNotMatch(
+        html,
+        /Render failed|<pre|<script|<link|REDIS_HOST|SSR diagnostics|UPSTREAM_FAILURE|private-query|Request ID/u,
+      );
+    });
+
+    await test('development shows SSR error details without a token', async () => {
+      const previous = env.DEBUG;
+      env.DEBUG = true;
+      try {
+        const response = await fetch(`${origin}/en/error?tab=preview`);
+        const html = await response.text();
+        assert.equal(response.status, 500);
+        assert.match(html, /<h1>Render failed &lt;script&gt;/u);
+        assert.match(html, /id="Context".*isRenderCacheEnabled/su);
+        assert.match(html, /&quot;tab&quot;: &quot;preview&quot;/u);
+        assert.match(html, /id="Request".*httpVersion/su);
+        assertIsDebugResponseSafe(html);
+      } finally {
+        env.DEBUG = previous;
+      }
+    });
   });
 
   await suite('SSR cache', async () => {

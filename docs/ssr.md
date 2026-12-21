@@ -18,7 +18,11 @@ Development enables the SSR panel automatically. In production, set `DEBUG_TOKEN
 
 The server renders the panel directly in diagnostic HTML. It shows the effective settings for this request and a `Not shown: N` count for names excluded by the private name filter.
 
-On an SSR failure, [debug.njk](../src/server/views/debug.njk) shows the message and stack trace. Expand **SSR context** to inspect query parameters, device and cache decisions, **HTTP request** for protocol and selected headers, or **SSR** for server settings. Match the request ID to `X-Request-ID` in the logs. The page omits cookies and authorization headers and works offline. In development, it reloads when the server restarts. Production requests without a valid token receive a generic error page.
+On an SSR failure, [500-debug.njk](../src/server/views/500-debug.njk) shows numbered stack frames beside a searchable inspector. **Request** includes all request headers, computed HTTP properties and enumerable fields added by middleware. **Context** shows SSR state and cache decisions. **Error** includes the cause and custom fields. **Environment** shows effective settings. Use the request ID to find related logs.
+
+Expand nested fields or filter by key or value. **Copy JSON** copies the entire active tab, including collapsed fields. Repeated objects point to their first occurrence. The inspector masks credentials, cookies and sensitive fields, including duplicate values in raw headers. Custom data may still be confidential. Review the report before sharing it.
+
+Both error pages are self-contained. The diagnostic page reloads when the development server restarts. Production requests without a valid token receive [500.njk](../src/server/views/500.njk), a static page without scripts or diagnostic data.
 
 Send `ENV_OVERRIDES` as a JSON object. For example, `{"CACHE_RENDER":false}` bypasses the render cache for this request. To test a different API path, use `{"CLIENT_API_URL":"https://api.example.com/preview"}` if your configured API is on `https://api.example.com`.
 

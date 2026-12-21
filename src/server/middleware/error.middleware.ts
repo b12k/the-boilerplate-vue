@@ -3,10 +3,11 @@ import type { NextFunction, Request, Response } from 'express';
 
 import {
   formatDebugJson,
+  formatDebugRequest,
   redactText,
   SsrResponseTimeoutError,
 } from '@server/utils';
-import { pick } from 'es-toolkit/object';
+import { STATUS_CODES } from 'node:http';
 
 import { getContext, getDebugDetails } from './context.middleware';
 import { htmlSecurityMiddleware } from './helmet.middleware';
@@ -63,25 +64,19 @@ export function errorMiddleware(
     return;
   }
 
-  response.status(responseCode).render('debug', {
-    context: formatDebugJson(getContext()),
+  response.status(responseCode).render('500-debug', {
     debug,
+    errorName: redactText(error.name),
     message: redactText(error.message),
     nonce: request.nonce,
-    request: formatDebugJson({
-      headers: pick(request.headers, [
-        'accept',
-        'accept-encoding',
-        'accept-language',
-        'content-type',
-        'host',
-        'user-agent',
-      ]),
-      httpVersion: request.httpVersion,
-      method: request.method,
-      protocol: request.protocol,
-    }),
+    panels: [
+      { json: formatDebugRequest(request), label: 'Request' },
+      { json: formatDebugJson(getContext()), label: 'Context' },
+      { json: formatDebugJson(error), label: 'Error' },
+      { json: formatDebugJson(debug.env.visible), label: 'Environment' },
+    ],
     responseCode,
+    responseStatus: STATUS_CODES[responseCode],
     stack: redactText(error.stack ?? error.message),
   });
 }

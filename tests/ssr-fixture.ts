@@ -118,8 +118,16 @@ app
     response.sendStatus(200),
   )
   .use('/{:lang}', languageMiddleware, contextMiddleware)
-  .get('/en/error', () => {
-    throw new Error(`Render failed <script> ${password} ${debugToken}`);
+  .get('/en/error', (request) => {
+    Object.assign(request, {
+      trace: { index: 123n, request, tags: ['search', 'preview'] },
+    });
+    throw new Error(`Render failed <script> ${password} ${debugToken}`, {
+      cause: Object.assign(new Error('Upstream unavailable'), {
+        _header: 'GET / HTTP/1.1\r\nX-Api-Key: private-upstream\r\n',
+        code: 'UPSTREAM_FAILURE',
+      }),
+    });
   })
   .get('/en{/*path}', htmlSecurityMiddleware, ssrMiddleware)
   .use(errorMiddleware);
