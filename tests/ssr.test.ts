@@ -160,6 +160,9 @@ try {
       assert.match(html, /rawHeaders.*trace-header/su);
       assert.match(html, /trace&quot;: \{.*123n.*\[Reference: \$\].*preview/su);
       assert.match(html, /cause.*Upstream unavailable.*UPSTREAM_FAILURE/su);
+      assert.match(html, /data-theme="dark"/u);
+      assert.match(html, /<style>[^<]*--pico-background-color/u);
+      assert.doesNotMatch(html, /<link|<script[^>]+src=/u);
       assert.match(html, /<textarea[^>]+>Diagnose the root cause/u);
       assert.match(html, />Copy prompt<\/button>/u);
       assert.doesNotMatch(html, /Copy stack|Copy JSON/u);
@@ -192,7 +195,7 @@ try {
         const response = await fetch(`${origin}/en/error?tab=preview`);
         const html = await response.text();
         assert.equal(response.status, 500);
-        assert.match(html, /<h1>Render failed &lt;script&gt;/u);
+        assert.match(html, /<h1>Error: Render failed &lt;script&gt;/u);
         assert.match(html, /id="Context".*isRenderCacheEnabled/su);
         assert.match(html, /&quot;tab&quot;: &quot;preview&quot;/u);
         assert.match(html, /id="Request".*httpVersion/su);

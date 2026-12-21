@@ -18,7 +18,7 @@ Development enables the SSR panel automatically. In production, set `DEBUG_TOKEN
 
 The server renders the panel directly in diagnostic HTML. It shows the effective settings for this request and a `Not shown: N` count for names excluded by the private name filter.
 
-On an SSR failure, [500-debug.njk](../src/server/views/500-debug.njk) shows numbered stack frames beside a searchable inspector. **Request** includes all request headers, computed HTTP properties and enumerable fields added by middleware. **Context** shows SSR state and cache decisions. **Error** includes the cause and custom fields. **Environment** shows effective settings. Use the request ID to find related logs.
+On an SSR failure, [500-debug.njk](../src/server/views/500-debug.njk) shows numbered stack frames beside a searchable inspector. The server inlines Pico CSS for this page. Functions, source locations and JSON values are highlighted locally. **Request** includes all request headers, computed HTTP properties and enumerable fields added by middleware. **Context** shows SSR state and cache decisions. **Error** includes the cause and custom fields. **Environment** shows effective settings. Use the request ID to find related logs.
 
 Expand nested fields or filter by key or value. Repeated objects point to their first occurrence. The inspector masks credentials, cookies and sensitive fields, including duplicate values in raw headers.
 

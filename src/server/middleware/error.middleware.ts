@@ -7,6 +7,7 @@ import {
   redactText,
   SsrResponseTimeoutError,
 } from '@server/utils';
+import { readFile } from 'node:fs/promises';
 import { STATUS_CODES } from 'node:http';
 
 import { getContext, getDebugDetails } from './context.middleware';
@@ -14,8 +15,23 @@ import { htmlSecurityMiddleware } from './helmet.middleware';
 
 const MIN_ERROR_STATUS = 400;
 const MAX_ERROR_STATUS = 599;
+let picoCss = '';
 
-export function errorMiddleware(
+async function getDebugStyles() {
+  if (picoCss) return picoCss;
+  try {
+    picoCss = await readFile(
+      new URL(import.meta.resolve('@picocss/pico')),
+      'utf8',
+    );
+  } catch {
+    // Diagnostics must remain readable even if the stylesheet is unavailable.
+    return '';
+  }
+  return picoCss;
+}
+
+export async function errorMiddleware(
   error: AxiosError | Error,
   request: Request,
   response: Response,
@@ -75,6 +91,7 @@ export function errorMiddleware(
       { json: formatDebugJson(error), label: 'Error' },
       { json: formatDebugJson(debug.env.visible), label: 'Environment' },
     ],
+    picoCss: await getDebugStyles(),
     responseCode,
     responseStatus: STATUS_CODES[responseCode],
     stack: redactText(error.stack ?? error.message),
