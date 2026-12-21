@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>DEBUG</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/water.css@2/out/dark.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.13.0/build/styles/github-dark.min.css">
+    <style>
+      body { max-width: 1400px; }
+      pre { width: 100%; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>💥</h1>
+    <h3>{{ message }}</h3>
+    {% for section in sections %}
+      <details{% if loop.first %} open{% endif %}>
+        <summary>{{ section.label }}</summary>
+        <pre><code class="language-{{ section.language }}">{{ section.code }}</code></pre>
+      </details>
+    {% endfor %}
+    <script nonce="{{ nonce }}" src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.13.0/build/highlight.min.js"></script>
+    <script nonce="{{ nonce }}">hljs.highlightAll();</script>
+    {% if liveReloadPath %}
+      {% include "_live-reload.njk" %}
+    {% endif %}
+  </body>
+</html>

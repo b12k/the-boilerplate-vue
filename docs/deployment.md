@@ -4,7 +4,7 @@ Use [.env.example](../.env.example) for local settings and [env-schema.ts](../sr
 
 [Caching](caching.md) is opt-in. With `CACHE=true`, provide `REDIS_HOST`, `REDIS_PORT` and `REDIS_PASSWORD`. An empty password disables client authentication. `REDIS_CONNECTION_RETRIES` and `REDIS_READ_TIMEOUT_MS` default to `5` and `1000`. The [Compose file](../docker-compose.yaml) provides Redis with conditional writes and deletes.
 
-`CLIENT_API_URL` is public. Use a URL reachable from both SSR and the browser, without credentials or tokens. Configure CORS on a cross-origin API. Keep `REDACT_LOGS=true` and production source maps disabled unless needed. Leave `DEBUG_TOKEN` unset to disable [production diagnostics](ssr.md#diagnose-a-request).
+`CLIENT_API_URL` is public. Use a URL reachable from both SSR and the browser, without credentials or tokens. Configure CORS on a cross-origin API. Keep `REDACT_LOGS=true` and production source maps disabled unless needed. Leave `DEBUG_TOKEN` unset to disable [per-request overrides](ssr.md#diagnose-a-request).
 
 ```sh
 pnpm install --frozen-lockfile

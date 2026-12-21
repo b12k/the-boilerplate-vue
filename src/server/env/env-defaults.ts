@@ -9,6 +9,7 @@ export const envDefaults = {
   CACHE_RENDER: true,
   CACHE_RENDER_TTL_SEC: 86_400,
   CLIENT_LIVE_RELOAD_PATH: '__live-reload',
+  DEVELOPMENT_DEBUG: false,
   LOG_LEVEL: 'info',
   NODE_ENV: 'production',
   PORT: 8080,

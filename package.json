@@ -54,7 +54,6 @@
   "dependencies": {
     "@b12k/vue3-router-gmc": "0.2.1",
     "@nitedani/shrink-ray-current": "4.3.0",
-    "@picocss/pico": "2.1.1",
     "@unhead/vue": "3.5.5",
     "axios": "1.22.0",
     "cookie-parser": "1.4.7",

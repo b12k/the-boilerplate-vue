@@ -76,14 +76,14 @@ mock.method(
   },
 );
 
-function assertIsDebugResponseSafe(html: string) {
-  assert.match(html, /Not shown: 3/u);
-  assert.match(html, /REDIS_HOST/u);
-  assert.doesNotMatch(html, /DEBUG_TOKEN|REDIS_PASSWORD|INTERNAL_REDIS_URL/u);
-  for (const secret of [password, debugToken]) {
-    assert.ok(!html.includes(secret));
-  }
+interface ErrorDiagnostics {
+  context?: { isRenderCacheEnabled: boolean };
+  env: { REDIS_PASSWORD: string };
+  error: { cause: { code: string }; message: string; stack: string };
+  request: { headers: Record<string, string>; trace: { index: string } };
+  response: { req: { res: string } };
 }
+const errorLogs: Array<{ diagnostics: ErrorDiagnostics; message: string }> = [];
 
 function installTestRoutes(
   context: TestContext,
@@ -120,6 +120,11 @@ app
   .use('/{:lang}', languageMiddleware, contextMiddleware)
   .get('/en/error', (request) => {
     Object.assign(request, {
+      log: {
+        error: (diagnostics: ErrorDiagnostics, message: string) => {
+          errorLogs.push({ diagnostics, message });
+        },
+      },
       trace: { index: 123n, request, tags: ['search', 'preview'] },
     });
     throw new Error(`Render failed <script> ${password} ${debugToken}`, {
@@ -137,19 +142,22 @@ const address = server.address();
 assert.ok(address && typeof address === 'object');
 const origin = `http://127.0.0.1:${address.port}`;
 
-beforeEach(() => cache.clear());
+beforeEach(() => {
+  cache.clear();
+  errorLogs.length = 0;
+});
 async function closeServer() {
   await server[Symbol.asyncDispose]();
   mock.restoreAll();
 }
 
 export {
-  assertIsDebugResponseSafe,
   cache,
   cacheService,
   closeServer,
   debugToken,
   env,
+  errorLogs,
   getCriticalCssKey,
   installTestRoutes,
   origin,

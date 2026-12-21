@@ -14,17 +14,11 @@ SSR and the browser use the same `context.env`. Only validated or derived keys s
 
 ## Diagnose a request
 
-Development enables the SSR panel automatically. In production, set `DEBUG_TOKEN` to a private UUID and send the matching token with the request. Prefer a header: a token in a URL can reach logs and browser history. The server reads controls from cookies, headers and query parameters, in that order. It removes them from the public URL and query in the initial state.
+Every failure writes one error log with the full request, response, SSR context, error and environment. Repeated objects point to their first occurrence. `REDACT_LOGS=true` masks credentials, cookies and settings with private names in the log stream.
 
-The server renders the panel directly in diagnostic HTML. It shows the effective settings for this request and a `Not shown: N` count for names excluded by the private name filter.
+Set `DEVELOPMENT_DEBUG=true` with `NODE_ENV=development` to render [500-development.njk](../src/server/views/500-development.njk) on a failure. The page shows the message, the stack and the same diagnostics as the error log, unredacted, with Water.css and Highlight.js from a CDN. It reloads when the development server restarts. Any other environment serves [500.njk](../src/server/views/500.njk) without diagnostics.
 
-On an SSR failure, [500-debug.njk](../src/server/views/500-debug.njk) shows numbered stack frames beside a searchable inspector. The server inlines Pico CSS for this page. Functions, source locations and JSON values are highlighted locally. **Request** includes all request headers, computed HTTP properties and enumerable fields added by middleware. **Context** shows SSR state and cache decisions. **Error** includes the cause and custom fields. **Environment** shows effective settings. Use the request ID to find related logs.
-
-Expand nested fields or filter by key or value. Repeated objects point to their first occurrence. The inspector masks credentials, cookies and sensitive fields, including duplicate values in raw headers.
-
-**Agent prompt** combines a root cause analysis request with the HTTP status, route, request ID and all four tabs, including the full stack. Filters and collapsed sections do not affect the report. Review the editable text for confidential data before using **Copy prompt**. The page never sends it to an agent.
-
-Both error pages are self-contained. The diagnostic page reloads when the development server restarts. Production requests without a valid token receive [500.njk](../src/server/views/500.njk), a static page without scripts or diagnostic data.
+In production, set `DEBUG_TOKEN` to a private UUID and send the matching token with the request to use the controls below. Prefer a header: a token in a URL can reach logs and browser history. The server reads controls from cookies, headers and query parameters, in that order. It removes them from the public URL and query in the initial state.
 
 Send `ENV_OVERRIDES` as a JSON object. For example, `{"CACHE_RENDER":false}` bypasses the render cache for this request. To test a different API path, use `{"CLIENT_API_URL":"https://api.example.com/preview"}` if your configured API is on `https://api.example.com`.
 

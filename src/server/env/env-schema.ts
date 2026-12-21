@@ -55,6 +55,7 @@ const envSchema = z
     ),
     DEBUG_TOKEN: z.uuid().optional(),
     DEFAULT_LANGUAGE: languageSchema,
+    DEVELOPMENT_DEBUG: z.stringbool().default(envDefaults.DEVELOPMENT_DEBUG),
     LOG_LEVEL: logLevelSchema.default(envDefaults.LOG_LEVEL),
     NODE_ENV: nonEmptyStringSchema.default(envDefaults.NODE_ENV),
     PORT: positiveNumberSchema.default(envDefaults.PORT),

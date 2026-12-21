@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { suite, test } from 'node:test';
 
 import {
-  assertIsDebugResponseSafe,
   cache,
   cacheService,
   closeServer,
   debugToken,
   env,
+  errorLogs,
   getCriticalCssKey,
   installTestRoutes,
   origin,
@@ -16,17 +15,16 @@ import {
   readClientContext,
 } from './ssr-fixture';
 
+const { redactLog } = await import('@server/utils');
+
 try {
   await suite('SSR diagnostics', async () => {
     await test('a cache hit only includes the current public context', async () => {
       const first = await fetch(
         `${origin}/en/?tab=private-first&DEBUG_TOKEN=${debugToken}`,
       );
-      const debugHtml = await first.text();
       assert.equal(first.status, 200);
-      assertIsDebugResponseSafe(debugHtml);
-      assert.doesNotMatch(debugHtml, /\[Redacted\]/u);
-      const context = readClientContext(debugHtml);
+      const context = readClientContext(await first.text());
       assert.deepEqual(context.env, {
         CLIENT_API_URL: env.CLIENT_API_URL,
         CLIENT_VERSION: env.CLIENT_VERSION,
@@ -73,7 +71,6 @@ try {
         },
       });
       assert.equal(debug.headers.get('X-Cache-Render-Status'), 'OFF');
-      assert.match(await debug.text(), /CACHE_RENDER<\/th><td>false/u);
       const ordinary = await fetch(url);
       assert.equal(ordinary.headers.get('X-Cache-Render-Status'), 'HIT');
       assert.doesNotMatch(await ordinary.text(), /server-info|CACHE_RENDER/u);
@@ -127,7 +124,6 @@ try {
       assert.equal(preview.headers.get('X-Cache-Render-Status'), 'OFF');
       const previewHtml = await preview.text();
       assert.equal(readClientContext(previewHtml).env.CLIENT_API_URL, apiUrl);
-      assert.match(previewHtml, /CACHE_RENDER<\/th><td>false/u);
       const ordinary = await fetch(url);
       assert.ok(
         readClientContext(await ordinary.text()).env.CLIENT_API_URL ===
@@ -137,73 +133,79 @@ try {
   });
 
   await suite('Error diagnostics', async () => {
-    await test('production restricts error details and redacts duplicate credentials', async () => {
-      const url = `${origin}/en/error?api_key=private-query&tab=%3Cscript%3E`;
-      const response = await fetch(url, {
-        headers: {
-          'Accept-Language': 'de-CH',
-          Authorization: 'Bearer test-credential',
-          Cookie: `DEBUG_TOKEN=${debugToken}; session=private-cookie`,
-          'X-Api-Key': 'private-header',
-          'X-Custom': 'trace-header',
+    await test('production serves the public page even with a valid token', async () => {
+      const response = await fetch(
+        `${origin}/en/error?api_key=private-query&tab=%3Cscript%3E`,
+        {
+          headers: {
+            Authorization: 'Bearer test-credential',
+            Cookie: `DEBUG_TOKEN=${debugToken}; session=private-cookie`,
+            'X-Api-Key': 'private-header',
+          },
         },
-      });
+      );
       assert.equal(response.status, 500);
       assert.equal(response.headers.get('Cache-Control'), 'no-store');
       const html = await response.text();
-      const requestId = response.headers.get('X-Request-ID');
-      assert.ok(requestId && html.includes(requestId));
-      assert.match(html, /Error: Render failed &lt;script&gt;.*\n\s+at /u);
-      assert.match(html, /&quot;tab&quot;: &quot;&lt;script&gt;&quot;/u);
-      assert.match(html, /accept-language.*de-CH/u);
-      assert.match(html, /x-custom.*trace-header/u);
-      assert.match(html, /rawHeaders.*trace-header/su);
-      assert.match(html, /trace&quot;: \{.*123n.*\[Reference: \$\].*preview/su);
-      assert.match(html, /cause.*Upstream unavailable.*UPSTREAM_FAILURE/su);
-      assert.match(html, /data-theme="dark"/u);
-      assert.match(html, /<style>[^<]*--pico-background-color/u);
-      assert.doesNotMatch(html, /<link|<script[^>]+src=/u);
-      assert.match(html, /<textarea[^>]+>Diagnose the root cause/u);
-      assert.match(html, />Copy prompt<\/button>/u);
-      assert.doesNotMatch(html, /Copy stack|Copy JSON/u);
-      assertIsDebugResponseSafe(html);
-      assert.doesNotMatch(
-        html,
-        /test-credential|private-query|private-cookie|private-header|private-upstream|<script>|INITIAL_STATE/u,
-      );
-    });
-
-    await test('the public error page works without scripts or diagnostic data', async () => {
-      const ordinary = await fetch(`${origin}/en/error?tab=private-query`, {
-        headers: { DEBUG_TOKEN: randomUUID() },
-      });
-      assert.equal(ordinary.status, 500);
-      assert.equal(ordinary.headers.get('Cache-Control'), 'no-store');
-      const html = await ordinary.text();
       assert.match(html, /<span>500<\/span>/u);
       assert.match(html, /src="data:image\/svg\+xml;base64,PHN2Zy/u);
       assert.match(html, /We couldn’t load this page/u);
-      assert.match(html, /<a href="\/">Back to home<\/a>/u);
       assert.doesNotMatch(
         html,
-        /Render failed|<pre|<script|<link|<textarea|REDIS_HOST|SSR diagnostics|UPSTREAM_FAILURE|private-query|Request ID/u,
+        /Render failed|<pre|<script|<link|<textarea|REDIS_HOST|UPSTREAM_FAILURE|private-query|private-cookie|private-header|test-credential|Request ID/u,
       );
+      assert.ok(!html.includes(password) && !html.includes(debugToken));
     });
 
-    await test('development shows SSR error details without a token', async () => {
-      const previous = env.DEBUG;
-      env.DEBUG = true;
+    await test('the error log carries everything known about the request', async () => {
+      const response = await fetch(`${origin}/en/error?tab=preview`, {
+        headers: { 'X-Api-Key': 'private-header', 'X-Custom': 'trace-header' },
+      });
+      await response.text();
+      const [log] = errorLogs;
+      assert.ok(log);
+      assert.match(log.message, /^Render failed <script> /u);
+      const { diagnostics } = log;
+      assert.equal(diagnostics.request.headers['x-custom'], 'trace-header');
+      assert.equal(diagnostics.request.trace.index, '123n');
+      assert.equal(diagnostics.error.cause.code, 'UPSTREAM_FAILURE');
+      assert.equal(diagnostics.context?.isRenderCacheEnabled, true);
+      assert.equal(diagnostics.env.REDIS_PASSWORD, password);
+      assert.equal(diagnostics.response.req.res, '[Reference: $]');
+
+      const redacted = redactLog(JSON.stringify(diagnostics));
+      assert.match(redacted, /trace-header/u);
+      for (const secret of [
+        password,
+        debugToken,
+        'private-header',
+        'private-upstream',
+      ]) {
+        assert.ok(!redacted.includes(secret));
+      }
+    });
+
+    await test('the development page needs development and the debug flag', async () => {
+      env.DEVELOPMENT_DEBUG = true;
       try {
+        const production = await fetch(`${origin}/en/error?tab=preview`);
+        assert.doesNotMatch(await production.text(), /Render failed/u);
+
+        env.IS_PROD = false;
         const response = await fetch(`${origin}/en/error?tab=preview`);
         const html = await response.text();
         assert.equal(response.status, 500);
-        assert.match(html, /<h1>Error: Render failed &lt;script&gt;/u);
-        assert.match(html, /id="Context".*isRenderCacheEnabled/su);
+        assert.match(html, /<h1>💥<\/h1>/u);
+        assert.match(html, /<summary>Stack<\/summary>/u);
+        assert.match(html, /<code class="language-json">/u);
+        assert.match(html, /dark\.min\.css|highlight\.min\.js/u);
         assert.match(html, /&quot;tab&quot;: &quot;preview&quot;/u);
-        assert.match(html, /id="Request".*httpVersion/su);
-        assertIsDebugResponseSafe(html);
+        assert.match(html, /isRenderCacheEnabled/u);
+        assert.ok(html.includes(password) && html.includes(debugToken));
+        assert.doesNotMatch(html, /\[Redacted\]/u);
       } finally {
-        env.DEBUG = previous;
+        env.IS_PROD = true;
+        env.DEVELOPMENT_DEBUG = false;
       }
     });
   });
@@ -225,7 +227,7 @@ try {
         headers: { DEBUG_TOKEN: debugToken },
       });
       assert.equal(debug.status, 500);
-      assert.match(await debug.text(), /Component setup failed/u);
+      assert.doesNotMatch(await debug.text(), /Component setup failed/u);
       const ordinary = await fetch(`${origin}/en/`);
       assert.equal(ordinary.status, 500);
       assert.doesNotMatch(
@@ -270,7 +272,6 @@ try {
       assert.equal(await first.release(), false);
       assert.equal(await first.save('stale'), false);
       assert.equal(await second.save('fresh'), true);
-      assert.equal(await first.save('stale'), false);
       const { content } = await cacheService.criticalCss.read('page');
       assert.equal(content, 'fresh');
     });

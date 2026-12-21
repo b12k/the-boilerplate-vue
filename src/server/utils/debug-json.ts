@@ -1,9 +1,5 @@
 import type { Request } from 'express';
 
-import { checkIsSensitiveField, REDACTED, redactText } from './redact';
-
-const HEADER_PAIR_LENGTH = 2;
-
 function getDebugFields(entry: object, computed?: Record<string, unknown>) {
   const fields = new Map<string, unknown>(Object.entries(computed ?? {}));
   if (entry instanceof Error) {
@@ -19,69 +15,34 @@ function getDebugFields(entry: object, computed?: Record<string, unknown>) {
   return fields;
 }
 
-// Outgoing HTTP requests attached to errors can contain serialized headers.
-function redactHeaderBlock(block: string) {
-  return block
-    .split('\r\n')
-    .map((line) => {
-      const separator = line.indexOf(':');
-      const name = line.slice(0, separator);
-      return separator > 0 && checkIsSensitiveField(name)
-        ? `${name}: ${REDACTED}`
-        : redactText(line);
-    })
-    .join('\r\n');
-}
-
 // A request is a graph: req.res.req points back to req, and sockets share state.
-function formatDebugJson(root: object, computed?: Record<string, unknown>) {
+function getDebugValue(root: object, computed?: Record<string, unknown>) {
   const paths = new WeakMap<object, string>();
 
-  function visit(entry: unknown, path: string, field = ''): unknown {
-    if (typeof entry === 'string') {
-      return field === '_header' || field === '_trailer'
-        ? redactHeaderBlock(entry)
-        : redactText(entry);
-    }
+  function visit(entry: unknown, path: string): unknown {
     if (typeof entry === 'bigint') return `${entry}n`;
     if (typeof entry === 'function') return `[Function: ${entry.name}]`;
-    if (entry === undefined) return '[undefined]';
     if (typeof entry !== 'object' || entry === null) return entry;
-    if (entry instanceof Date) return entry.toJSON();
     const reference = paths.get(entry);
     if (reference) return `[Reference: ${reference}]`;
     paths.set(entry, path);
     if (Array.isArray(entry)) {
-      // Node keeps a second, alternating name/value copy of each HTTP header.
-      const isRaw = field === 'rawHeaders' || field === 'rawTrailers';
-      return entry.map((item: unknown, index) =>
-        isRaw &&
-        index % HEADER_PAIR_LENGTH === 1 &&
-        checkIsSensitiveField(String(entry[index - 1]))
-          ? REDACTED
-          : visit(item, `${path}[${index}]`),
+      return entry.map((item: unknown, index: number) =>
+        visit(item, `${path}[${index}]`),
       );
     }
     const fields = getDebugFields(entry, entry === root ? computed : undefined);
     return Object.fromEntries(
-      [...fields].map(([key, value]) => {
-        const name = redactText(key);
-        return [
-          name,
-          checkIsSensitiveField(key)
-            ? REDACTED
-            : visit(value, `${path}.${name}`, key),
-        ];
-      }),
+      [...fields].map(([key, value]) => [key, visit(value, `${path}.${key}`)]),
     );
   }
 
-  return JSON.stringify(visit(root, '$'), undefined, '  ');
+  return visit(root, '$');
 }
 
-function formatDebugRequest(request: Request) {
+function getDebugRequestValue(request: Request) {
   // Include the computed Express and HTTP properties alongside all own fields.
-  return formatDebugJson(request, {
+  return getDebugValue(request, {
     fresh: request.fresh,
     headers: request.headers,
     headersDistinct: request.headersDistinct,
@@ -105,4 +66,4 @@ function formatDebugRequest(request: Request) {
   });
 }
 
-export { formatDebugJson, formatDebugRequest };
+export { getDebugRequestValue, getDebugValue };

@@ -22,7 +22,7 @@ Object.assign(process.env, {
 const { clientEnv, env, getClientEnv } = await import('@server/env');
 const { closeLiveReloadConnections, liveReload } =
   await import('@server/utils/live-reload');
-const { getDebugEnv, redactLog } = await import('@server/utils/redact');
+const { redactLog } = await import('@server/utils/redact');
 
 await test('caching is opt-in and requires Redis even with both caches off', () => {
   const defaults = parseEnv(baseSettings);
@@ -118,10 +118,6 @@ await test('private setting names are matched anywhere, in any case', () => {
     MY_PASSWORD_HASH: 'private',
     token: 'private',
   };
-  assert.deepEqual(getDebugEnv(settings), {
-    hiddenCount: 5,
-    visible: { LOG_LEVEL: 'warn' },
-  });
   assert.doesNotMatch(redactLog(JSON.stringify(settings)), /"private"/u);
   assert.deepEqual(
     getClientEnv({

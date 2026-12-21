@@ -66,4 +66,4 @@ function createSsrResponseBudget(
   return { assertIsWithinBudget, checkIsExpired, waitFor };
 }
 
-export { createSsrResponseBudget, SsrResponseTimeoutError };
+export { createSsrResponseBudget };

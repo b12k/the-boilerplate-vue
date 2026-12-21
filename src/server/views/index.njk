@@ -19,11 +19,6 @@
     {{ head.bodyTagsOpen | safe }}
     <div id="app">{{ html | safe }}</div>
     {{ head.bodyTags | safe }}
-    {% if debug %}
-      <div style="position:fixed;bottom:1rem;right:1rem;z-index:9999">
-        {% include "_env.njk" %}
-      </div>
-    {% endif %}
     <script nonce="{{ nonce }}">
       window.INITIAL_STATE = {{ state | safe }};
       document.querySelectorAll('[data-async-css]').forEach((link) => {

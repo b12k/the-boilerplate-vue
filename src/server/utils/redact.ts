@@ -3,6 +3,7 @@ import { env, PRIVATE_SETTING_PATTERN } from '@server/env';
 import { parseJson } from './parse-json';
 
 const REDACTED = '[Redacted]';
+const HEADER_PAIR_LENGTH = 2;
 const SENSITIVE_FIELD_PATTERN =
   /authorization|cookie|passwd|credentials?|apikey|privatekey|envoverrides|sessionid|^auth$|^pwd$/iu;
 
@@ -72,32 +73,43 @@ function redactText(text: string) {
     );
 }
 
-function redactPayload(payload: unknown): unknown {
-  if (typeof payload === 'string') return redactText(payload);
+// Serialized requests keep headers as "Name: value" lines.
+function redactHeaderBlock(block: string) {
+  return block
+    .split('\r\n')
+    .map((line) => {
+      const separator = line.indexOf(':');
+      const name = line.slice(0, separator);
+      return separator > 0 && checkIsSensitiveField(name)
+        ? `${name}: ${REDACTED}`
+        : redactText(line);
+    })
+    .join('\r\n');
+}
+
+// Node keeps a second, alternating name/value copy of each HTTP header.
+function redactPayload(payload: unknown, fieldName = ''): unknown {
+  if (typeof payload === 'string') return redactHeaderBlock(payload);
   if (Array.isArray(payload)) {
-    return payload.map((entry: unknown) => redactPayload(entry));
+    if (fieldName !== 'rawHeaders' && fieldName !== 'rawTrailers') {
+      return payload.map((entry: unknown) => redactPayload(entry, fieldName));
+    }
+    return payload.map((value: unknown, index: number) =>
+      index % HEADER_PAIR_LENGTH === 1 &&
+      checkIsSensitiveField(String(payload[index - 1]))
+        ? REDACTED
+        : redactPayload(value),
+    );
   }
   if (typeof payload === 'object' && payload !== null) {
     return Object.fromEntries(
-      Object.entries(payload).map(([fieldName, fieldContent]) => [
-        redactText(fieldName),
-        checkIsSensitiveField(fieldName)
-          ? REDACTED
-          : redactPayload(fieldContent),
+      Object.entries(payload).map(([name, content]) => [
+        redactText(name),
+        checkIsSensitiveField(name) ? REDACTED : redactPayload(content, name),
       ]),
     );
   }
   return payload;
-}
-
-function getDebugEnv(settings: Record<string, unknown>) {
-  const visible: Record<string, unknown> = {};
-  let hiddenCount = 0;
-  for (const [name, setting] of Object.entries(settings)) {
-    if (PRIVATE_SETTING_PATTERN.test(name)) hiddenCount += 1;
-    else visible[name] = redactPayload(setting);
-  }
-  return { hiddenCount, visible };
 }
 
 function redactLog(logLine: string) {
@@ -108,11 +120,4 @@ function redactLog(logLine: string) {
   }
 }
 
-export {
-  checkIsSensitiveField,
-  decodeUrlComponent,
-  getDebugEnv,
-  REDACTED,
-  redactLog,
-  redactText,
-};
+export { decodeUrlComponent, redactLog };

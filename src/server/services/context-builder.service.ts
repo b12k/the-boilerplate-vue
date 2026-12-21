@@ -1,6 +1,6 @@
 import type { Request } from 'express';
 
-import { clientEnv, env } from '@server/env';
+import { checkIsDevelopmentDebug, clientEnv, env } from '@server/env';
 import {
   createRequestPropertyExtractor,
   decodeUrlComponent,
@@ -88,7 +88,7 @@ function parseOverrides(json: string) {
 function getDebugSettings(request: Request, query = request.query) {
   const getRequestProperty = createRequestPropertyExtractor(request, query);
   const isDebug =
-    env.DEBUG ||
+    checkIsDevelopmentDebug() ||
     (env.DEBUG_TOKEN !== undefined &&
       env.DEBUG_TOKEN === getRequestProperty('DEBUG_TOKEN'));
   const json = isDebug && getRequestProperty('ENV_OVERRIDES');

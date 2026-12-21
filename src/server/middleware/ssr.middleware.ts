@@ -16,7 +16,7 @@ import {
 import { createSsrResponseBudget, parseJson } from '@server/utils';
 import nunjucks from 'nunjucks';
 
-import { getContext, getDebugDetails } from './context.middleware';
+import { getContext } from './context.middleware';
 
 async function cacheCriticalCss({
   cachedCss,
@@ -62,7 +62,6 @@ async function preparePage(
     : undefined;
   const responseHtml = nunjucks.render('index.njk', {
     criticalCss: cachedCss?.content,
-    debug: getDebugDetails(request),
     head,
     html,
     nonce: request.nonce,

@@ -34,7 +34,6 @@ const env = {
     ? undefined
     : envVariables.CLIENT_LIVE_RELOAD_PATH,
   CLIENT_VERSION,
-  DEBUG: !IS_PROD,
   FAVICON_PATH,
   HOSTNAME: hostname(),
   IS_PROD,
@@ -57,4 +56,15 @@ function getClientEnv<T extends object>(settings: T) {
 }
 const clientEnv = getClientEnv(env);
 
-export { clientEnv, env, getClientEnv, PRIVATE_SETTING_PATTERN };
+// Diagnostic output requires both a development server and an explicit opt-in.
+function checkIsDevelopmentDebug() {
+  return !env.IS_PROD && env.DEVELOPMENT_DEBUG;
+}
+
+export {
+  checkIsDevelopmentDebug,
+  clientEnv,
+  env,
+  getClientEnv,
+  PRIVATE_SETTING_PATTERN,
+};
