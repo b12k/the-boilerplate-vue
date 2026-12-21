@@ -1,27 +1,22 @@
-import type { RenderResult } from '@app/server.entry';
-import type { Context } from '@server/services';
+import type { RenderedPage } from '@app/server.entry';
+import type { CacheReservation, ClientManifest } from '@server/services';
 import type { Request, Response } from 'express';
 
 import { env } from '@server/env';
 import {
   cacheService,
   computeIdempotencyKey,
-  getCriticalCss,
+  generateCriticalCss,
+  getClientContext,
+  getCriticalCssKey,
   getPageAssets,
   loadSsrAssets,
+  productionAssets,
 } from '@server/services';
-import {
-  checkIsRedirectResponseCode,
-  createSsrResponseBudget,
-  parseJson,
-  stringToBase64,
-  trackServerTask,
-} from '@server/utils';
-import { isEqual } from 'es-toolkit/predicate';
+import { createSsrResponseBudget, parseJson } from '@server/utils';
 import nunjucks from 'nunjucks';
-import { stringify } from 'safe-stable-stringify';
 
-import { getContext } from './context.middleware';
+import { getContext, getDebugDetails } from './context.middleware';
 
 async function cacheCriticalCss({
   cachedCss,
@@ -34,56 +29,50 @@ async function cacheCriticalCss({
   cssFiles: Array<string>;
   renderedHtml: string;
 }) {
-  const shouldCacheCss = await cacheService.setCriticalCssPending(
+  const reservation = await cacheService.criticalCss.reserve(
     cacheKey,
     cachedCss,
   );
-  if (!shouldCacheCss) return;
+  if (!reservation) return;
 
   try {
-    const criticalCss = await getCriticalCss(renderedHtml, cssFiles);
-    await cacheService.setCriticalCss(cacheKey, criticalCss);
+    const criticalCss = await generateCriticalCss(renderedHtml, cssFiles);
+    await reservation.save(criticalCss);
   } catch (error) {
-    await cacheService.deleteCriticalCssPending(cacheKey);
+    await reservation.release();
     throw error;
   }
 }
 
-async function readCriticalCssCache(key: string | undefined) {
-  const cachedCss = key ? await cacheService.getCriticalCss(key) : undefined;
-  return key && cachedCss !== undefined ? { css: cachedCss, key } : undefined;
-}
-
-async function readRenderCache(
-  key: false | string | undefined,
-  context: Context,
-  shouldRefresh: boolean,
+async function preparePage(
+  request: Request,
+  manifest: ClientManifest,
+  { head, html, modules, state }: RenderedPage,
 ) {
-  if (!key) return { hit: undefined, shouldCacheRender: false };
-
-  const { isPending, render: renderResultJson } =
-    await cacheService.getRender(key);
-  if (isPending) return { hit: undefined, shouldCacheRender: false };
-
-  if (!renderResultJson || shouldRefresh) {
-    const shouldCacheRender = await cacheService.setRenderPending(
-      key,
-      renderResultJson,
-    );
-    return { hit: undefined, shouldCacheRender };
-  }
-
-  const renderResult = parseJson<RenderResult>(renderResultJson);
-  const cachedContext = renderResult.state.context;
-  if (isEqual(context, cachedContext)) {
-    return { hit: renderResult, shouldCacheRender: false };
-  }
-
-  renderResult.state.context = context;
-  renderResult.state.context.isContextPatched = true;
-  renderResult.state.context.cached = cachedContext;
-
-  return { hit: renderResult, shouldCacheRender: false };
+  const context = getContext();
+  const pageAssets = getPageAssets(manifest, modules);
+  const criticalCssCacheKey =
+    context.isCriticalCssCacheEnabled &&
+    pageAssets.css.length > 0 &&
+    Buffer.byteLength(html) <= env.CACHE_CRITICAL_CSS_MAX_HTML_BYTES
+      ? getCriticalCssKey(html, pageAssets.css)
+      : undefined;
+  const cachedCss = criticalCssCacheKey
+    ? await cacheService.criticalCss.read(criticalCssCacheKey)
+    : undefined;
+  const responseHtml = nunjucks.render('index.njk', {
+    criticalCss: cachedCss?.content,
+    debug: getDebugDetails(request),
+    head,
+    html,
+    nonce: request.nonce,
+    pageAssets,
+    state: JSON.stringify({
+      ...state,
+      context: getClientContext(context),
+    }).replaceAll('<', String.raw`\u003C`),
+  });
+  return { cachedCss, criticalCssCacheKey, html, pageAssets, responseHtml };
 }
 
 function setCacheHeaders(
@@ -119,7 +108,8 @@ export async function ssrMiddleware(request: Request, response: Response) {
   const renderCacheKey = context.isRenderCacheEnabled
     ? computeIdempotencyKey(context)
     : undefined;
-  let shouldCacheRender = false;
+  // oxlint-disable-next-line init-declarations -- A cache miss may acquire ownership asynchronously.
+  let reservation: CacheReservation | undefined;
 
   function handleClientDisconnect() {
     if (!response.writableFinished) {
@@ -131,73 +121,55 @@ export async function ssrMiddleware(request: Request, response: Response) {
   if (response.destroyed) handleClientDisconnect();
 
   function discardRenderPending() {
-    if (!renderCacheKey || !shouldCacheRender) return;
-    shouldCacheRender = false;
+    if (!reservation) return;
     // Pending cleanup must not delay the timeout response.
-    trackServerTask(cacheService.deleteRenderPending(renderCacheKey)).catch(
-      (error: unknown) => {
-        request.log.error(error, 'Failed to delete SSR render pending');
-      },
-    );
+    reservation.release().catch((error: unknown) => {
+      request.log.error(error, 'Failed to delete SSR render pending');
+    });
+    reservation = undefined;
   }
 
   try {
     const preparedResponse = await ssrResponseBudget.waitFor(async () => {
       try {
-        const { manifest, render } = await loadSsrAssets();
+        const { manifest, render } =
+          productionAssets ?? (await loadSsrAssets());
         ssrResponseBudget.assertIsWithinBudget();
-        const renderCacheResult = await readRenderCache(
-          renderCacheKey,
-          context,
-          context.shouldRefreshRenderCache,
-        );
-        ({ shouldCacheRender } = renderCacheResult);
+        const cached = renderCacheKey
+          ? await cacheService.readRender(
+              renderCacheKey,
+              context.shouldRefreshRenderCache,
+              ssrAbortController.signal,
+            )
+          : undefined;
+        reservation = cached?.reservation;
         ssrResponseBudget.assertIsWithinBudget();
-        const renderResult =
-          renderCacheResult.hit ??
-          (await render(
-            { ...context },
-            request.log,
-            ssrAbortController.signal,
-          ));
+        const result = cached?.content
+          ? { page: parseJson<RenderedPage>(cached.content), status: 200 }
+          : await render(
+              getClientContext(context),
+              request.log,
+              ssrAbortController.signal,
+            );
         ssrResponseBudget.assertIsWithinBudget();
-        const { currentRoute, head, html, modules, state } = renderResult;
-        if (checkIsRedirectResponseCode(currentRoute.meta.responseCode)) {
-          discardRenderPending();
+        const { page, status } = result;
+        if (status !== 200) discardRenderPending();
+        if (!page) {
           response
             .setHeader('X-Response-Time', Date.now() - responseStartedAtMs)
-            .redirect(currentRoute.meta.responseCode, currentRoute.path);
+            .redirect(status, result.redirect);
           return false;
         }
-        const pageAssets = getPageAssets(manifest, modules);
-        const criticalCssCacheKey = context.isCriticalCssCacheEnabled
-          ? stringToBase64(currentRoute.name)
-          : undefined;
-        const criticalCssCacheHit =
-          await readCriticalCssCache(criticalCssCacheKey);
-        ssrResponseBudget.assertIsWithinBudget();
-        const serializedState = stringify(state);
-        const responseHtml = nunjucks.render('index.njk', {
-          context,
-          criticalCss: criticalCssCacheHit?.css,
-          head,
-          html,
-          nonce: request.nonce,
-          pageAssets,
-          state: serializedState.replaceAll('<', String.raw`\u003C`),
-        });
-        const renderResultJson = shouldCacheRender
-          ? JSON.stringify(renderResult)
-          : undefined;
+        const preparedPage = await preparePage(request, manifest, page);
         ssrResponseBudget.assertIsWithinBudget();
         return {
-          criticalCssCacheHit,
-          criticalCssCacheKey,
-          isRenderCached: Boolean(renderCacheResult.hit),
-          pageAssets,
-          renderResult,
-          renderResultJson,
-          responseHtml,
+          ...preparedPage,
+          cacheWrite: reservation && {
+            content: JSON.stringify(page),
+            save: reservation.save,
+          },
+          isRenderCached: Boolean(cached?.content),
+          status,
         };
       } catch (error) {
         // Remove pending even if SET NX succeeds after timeout or client disconnect.
@@ -208,32 +180,33 @@ export async function ssrMiddleware(request: Request, response: Response) {
     if (!preparedResponse) return;
     ssrResponseBudget.assertIsWithinBudget();
     const {
-      criticalCssCacheHit,
+      cachedCss,
+      cacheWrite,
       criticalCssCacheKey,
+      html,
       isRenderCached,
       pageAssets,
-      renderResult,
-      renderResultJson,
       responseHtml,
+      status,
     } = preparedResponse;
     setCacheHeaders(
       response,
       'Critical-Css',
       criticalCssCacheKey,
-      Boolean(criticalCssCacheHit),
+      cachedCss?.content !== undefined,
     );
     setCacheHeaders(response, 'Render', renderCacheKey, isRenderCached);
     response
       .setHeader('X-Response-Time', Date.now() - responseStartedAtMs)
-      .status(renderResult.currentRoute.meta.responseCode ?? 200)
+      .status(status)
       .send(responseHtml);
 
-    if (renderCacheKey && renderResultJson !== undefined) {
+    if (cacheWrite) {
       if (ssrResponseBudget.checkIsExpired()) {
         discardRenderPending();
       } else {
         try {
-          await cacheService.setRender(renderCacheKey, renderResultJson);
+          await cacheWrite.save(cacheWrite.content);
         } catch (error) {
           request.log.error(error, 'Failed to cache SSR render');
         }
@@ -241,14 +214,16 @@ export async function ssrMiddleware(request: Request, response: Response) {
     }
     if (
       criticalCssCacheKey &&
-      (!criticalCssCacheHit || context.shouldRefreshCriticalCssCache)
+      !cachedCss?.isPending &&
+      (cachedCss?.content === undefined ||
+        context.shouldRefreshCriticalCssCache)
     ) {
       try {
         await cacheCriticalCss({
-          cachedCss: criticalCssCacheHit?.css,
+          cachedCss: cachedCss?.content,
           cacheKey: criticalCssCacheKey,
           cssFiles: pageAssets.css,
-          renderedHtml: renderResult.html,
+          renderedHtml: html,
         });
       } catch (error) {
         request.log.error(error, 'Failed to generate critical CSS');

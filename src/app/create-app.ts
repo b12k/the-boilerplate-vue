@@ -1,4 +1,4 @@
-import type { Context } from '@server/services';
+import type { ClientContext } from '@server/services';
 import type { VueHeadClient } from '@unhead/vue';
 import type { StateTree } from 'pinia';
 import type { Logger } from 'pino';
@@ -6,15 +6,10 @@ import type { RouterHistory } from 'vue-router';
 
 import { createPinia } from 'pinia';
 import { createSSRApp } from 'vue';
-import { createRouter } from 'vue-router';
 
 import App from './app.vue';
-import { routes } from './router';
-import {
-  createServices,
-  createServicesPiniaPlugin,
-  createServicesVuePlugin,
-} from './services';
+import { installRouter } from './router';
+import { createServices, servicesKey } from './services';
 import { createUseStore, initialContextKey } from './store';
 
 interface CreateAppConfig {
@@ -25,9 +20,9 @@ interface CreateAppConfig {
   ssrAbortSignal?: AbortSignal;
 }
 
-type InitialState = Record<string, StateTree> & { context: Context };
+type InitialState = Record<string, StateTree> & { context: ClientContext };
 
-async function createApp({
+function createApp({
   head,
   history,
   initialState,
@@ -39,25 +34,11 @@ async function createApp({
   const pinia = createPinia();
   const useStore = createUseStore(pinia);
   const services = createServices(initialState.context, logger, ssrAbortSignal);
-  const router = createRouter({
-    history,
-    routes,
-    scrollBehavior: (_, __, savedPosition) => savedPosition ?? { top: 0 },
-  });
-
-  pinia.use(createServicesPiniaPlugin(services));
-
-  app.use(createServicesVuePlugin(services)).use(router).use(pinia).use(head);
-
+  pinia.use(() => ({ $services: services }));
+  app.provide(servicesKey, services);
+  app.use(pinia).use(head);
   pinia.state.value = initialState;
-
-  app.config.errorHandler = (error, _, info) => {
-    services.logger.error(error, info);
-    throw error;
-  };
-
-  await router.push(initialState.context.url);
-  await router.isReady();
+  const router = installRouter(app, history);
 
   return {
     app,

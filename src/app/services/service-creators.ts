@@ -1,6 +1,6 @@
-import type { Context } from '@server/services';
+import type { ClientContext } from '@server/services';
 import type { Logger } from 'pino';
-import type { App } from 'vue';
+import type { InjectionKey } from 'vue';
 
 import { markRaw } from 'vue';
 
@@ -8,35 +8,17 @@ import { createApi } from './api.service';
 
 type Services = ReturnType<typeof createServices>;
 
+const servicesKey: InjectionKey<Services> = Symbol('services');
+
 function createServices(
-  context: Context,
+  context: ClientContext,
   logger: Logger,
   ssrAbortSignal?: AbortSignal,
 ) {
   return markRaw({
-    api: createApi(context, logger, ssrAbortSignal),
+    api: createApi(context.env.CLIENT_API_URL, logger, ssrAbortSignal),
     logger,
   });
 }
 
-function createServicesPiniaPlugin(services: Services) {
-  return () => ({
-    $services: services,
-  });
-}
-
-function createServicesVuePlugin(services: Services) {
-  return {
-    install: (app: App) => {
-      app.config.globalProperties.$services = services;
-      app.provide('$services', services);
-    },
-  };
-}
-
-export {
-  createServices,
-  createServicesPiniaPlugin,
-  createServicesVuePlugin,
-  type Services,
-};
+export { createServices, type Services, servicesKey };

@@ -3,10 +3,18 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <title>Document</title>
+    <title>{{ responseCode }} · Unable to load the page</title>
   </head>
   <body>
-    <p>Unable to load the page. Please try again later.</p>
+    {% if debug %}
+      <main style="max-width:48rem;margin:2rem auto;overflow-wrap:anywhere;font:14px/1.5 system-ui">
+        <h1>{{ responseCode }} · {{ debug.route }}</h1>
+        <p>Request ID: <code>{{ debug.requestId }}</code></p>
+        <pre style="white-space:pre-wrap">{{ debug.stack }}</pre>
+        {% include "_env.njk" %}
+      </main>
+    {% else %}
+      <p>Unable to load the page. Please try again later.</p>
+    {% endif %}
   </body>
 </html>

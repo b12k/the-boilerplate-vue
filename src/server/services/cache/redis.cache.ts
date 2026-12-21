@@ -2,39 +2,41 @@ import { loggerService } from '@server/services/logger.service';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createClient } from 'redis';
 
-import type { CacheClient, ConditionalCacheWriteParams } from './cache.service';
-
 const RECONNECT_DELAY_MS = 1000;
+const RETRY_COOLDOWN_MS = 5000;
 const CONNECTION_TIMEOUT_MS = 1000;
 const COMMAND_TIMEOUT_MS = 1000;
 const MAX_PENDING_COMMANDS = 256;
 
+interface ConditionalCacheWriteParams {
+  expectedValue: string | undefined;
+  key: string;
+  ttlMs: number;
+  value: string;
+}
+
 interface RedisCacheOptions {
   connectionRetriesCount: number;
-  defaultTtlSec: number;
   readTimeoutMs: number;
   redisUrl: string;
 }
 
-export class RedisCache implements CacheClient {
+export class RedisCache {
   private client?: ReturnType<RedisCache['createClient']>;
 
-  private readonly connectionAbortController = new AbortController();
   private isConnecting = false;
+  private retryAtMs = 0;
 
   public constructor(private readonly options: RedisCacheOptions) {}
 
   private static async connectClient(
     client: ReturnType<RedisCache['createClient']>,
-    connectionAbortSignal: AbortSignal,
   ) {
     const timerAbortController = new AbortController();
     try {
       await Promise.race([
         client.connect(),
-        RedisCache.timeoutConnection(
-          AbortSignal.any([timerAbortController.signal, connectionAbortSignal]),
-        ),
+        RedisCache.timeoutConnection(timerAbortController.signal),
       ]);
     } finally {
       timerAbortController.abort();
@@ -50,72 +52,6 @@ export class RedisCache implements CacheClient {
       signal: timerAbortSignal,
     });
     throw new Error('[RedisCache] Connection timed out');
-  }
-
-  public async close() {
-    this.connectionAbortController.abort();
-    if (this.client?.isReady) await this.client.close();
-    else this.client?.destroy();
-  }
-
-  public async connect(
-    attemptsCount = this.options.connectionRetriesCount + 1,
-  ) {
-    const connectionAbortSignal = this.connectionAbortController.signal;
-    if (this.isConnecting || this.checkIsConnectionStopped()) return;
-
-    this.isConnecting = true;
-    // oxlint-disable-next-line init-declarations -- A cause exists only after a failed attempt.
-    let connectionError: unknown;
-    try {
-      for (
-        let attemptIndex = 0;
-        attemptIndex < attemptsCount;
-        attemptIndex += 1
-      ) {
-        if (this.checkIsConnectionStopped()) return;
-        if (attemptIndex > 0) {
-          // oxlint-disable-next-line no-await-in-loop -- Delay separates sequential connection attempts.
-          await delay(RECONNECT_DELAY_MS, undefined, {
-            signal: connectionAbortSignal,
-          });
-        }
-
-        const client = this.createClient();
-        this.client = client;
-        try {
-          // oxlint-disable-next-line no-await-in-loop -- Connection attempts must run sequentially.
-          await RedisCache.connectClient(client, connectionAbortSignal);
-          loggerService.logger.info(
-            {
-              connectionAttempt: attemptIndex + 1,
-              connectionAttempts: attemptsCount,
-            },
-            '[RedisCache] Connected',
-          );
-          return;
-        } catch (error) {
-          client.destroy();
-          if (this.checkIsConnectionStopped()) return;
-          connectionError = error;
-          loggerService.logger.error(
-            {
-              connectionAttempt: attemptIndex + 1,
-              connectionAttempts: attemptsCount,
-              err: error,
-            },
-            '[RedisCache] Connection attempt failed',
-          );
-        }
-      }
-      throw new Error('[RedisCache] Connection retries exhausted', {
-        cause: connectionError,
-      });
-    } catch (error) {
-      if (!this.checkIsConnectionStopped()) throw error;
-    } finally {
-      this.isConnecting = false;
-    }
   }
 
   public async deleteIfValue(key: string, expectedValue: string) {
@@ -137,15 +73,13 @@ export class RedisCache implements CacheClient {
     }
   }
 
-  public destroy() {
-    this.connectionAbortController.abort();
-    this.client?.destroy();
-  }
-
   public async get(key: string) {
     const { client } = this;
-    // oxlint-disable-next-line unicorn/no-useless-undefined -- Cache misses must be explicit on every return path.
-    if (!client?.isReady) return undefined;
+    if (!client?.isReady) {
+      if (performance.now() >= this.retryAtMs) this.startConnecting();
+      // oxlint-disable-next-line unicorn/no-useless-undefined -- A disconnected cache is a miss.
+      return undefined;
+    }
     try {
       const cachedValue = await this.waitForCommand(
         client,
@@ -161,45 +95,6 @@ export class RedisCache implements CacheClient {
     }
   }
 
-  public async set(
-    key: string,
-    value: string,
-    ttlSec = this.options.defaultTtlSec,
-  ) {
-    const { client } = this;
-    if (!client?.isReady) return;
-    try {
-      await this.waitForCommand(
-        client,
-        'SET',
-        client.set(key, value, {
-          expiration: { type: 'EX', value: ttlSec },
-        }),
-      );
-    } catch (error) {
-      RedisCache.logError(error);
-    }
-  }
-
-  public async setIfAbsent(key: string, value: string, ttlMs: number) {
-    const { client } = this;
-    if (!client?.isReady) return false;
-    try {
-      const setReply = await this.waitForCommand(
-        client,
-        'SET NX',
-        client.set(key, value, {
-          condition: 'NX',
-          expiration: { type: 'PX', value: ttlMs },
-        }),
-      );
-      return setReply === 'OK';
-    } catch (error) {
-      RedisCache.logError(error);
-      return false;
-    }
-  }
-
   public async setIfValue({
     expectedValue,
     key,
@@ -211,11 +106,12 @@ export class RedisCache implements CacheClient {
     try {
       const setReply = await this.waitForCommand(
         client,
-        'SET IFEQ',
+        expectedValue === undefined ? 'SET NX' : 'SET IFEQ',
         client.set(key, value, {
-          condition: 'IFEQ',
+          ...(expectedValue === undefined
+            ? { condition: 'NX' }
+            : { condition: 'IFEQ', matchValue: expectedValue }),
           expiration: { type: 'PX', value: ttlMs },
-          matchValue: expectedValue,
         }),
       );
       return setReply === 'OK';
@@ -225,8 +121,55 @@ export class RedisCache implements CacheClient {
     }
   }
 
-  private checkIsConnectionStopped() {
-    return this.connectionAbortController.signal.aborted;
+  public startConnecting() {
+    if (this.isConnecting) return;
+    this.connect().catch((error: unknown) => RedisCache.logError(error));
+  }
+
+  private async connect() {
+    const attemptsCount = this.options.connectionRetriesCount + 1;
+    this.isConnecting = true;
+    try {
+      for (
+        let attemptIndex = 0;
+        attemptIndex < attemptsCount;
+        attemptIndex += 1
+      ) {
+        if (attemptIndex > 0) {
+          // oxlint-disable-next-line no-await-in-loop -- Delay separates sequential connection attempts.
+          await delay(RECONNECT_DELAY_MS);
+        }
+
+        const client = this.createClient();
+        this.client = client;
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- Connection attempts must run sequentially.
+          await RedisCache.connectClient(client);
+          loggerService.logger.info(
+            {
+              connectionAttempt: attemptIndex + 1,
+              connectionAttempts: attemptsCount,
+            },
+            '[RedisCache] Connected',
+          );
+          return;
+        } catch (error) {
+          client.destroy();
+          loggerService.logger.error(
+            {
+              connectionAttempt: attemptIndex + 1,
+              connectionAttempts: attemptsCount,
+              err: error,
+            },
+            '[RedisCache] Connection attempt failed',
+          );
+        }
+      }
+      // Let the next read after cooldown start a new bounded attempt.
+      this.retryAtMs = performance.now() + RETRY_COOLDOWN_MS;
+    } finally {
+      this.isConnecting = false;
+    }
   }
 
   private createClient() {
@@ -239,10 +182,6 @@ export class RedisCache implements CacheClient {
         reconnectStrategy: false,
       },
       url: this.options.redisUrl,
-    });
-    client.on('connect', () => {
-      // Redis stores the socket after TCP connects; destroy() may have already run during shutdown.
-      if (this.checkIsConnectionStopped() || !client.isOpen) client.destroy();
     });
     client.on('error', (error: unknown) => {
       if (!this.isConnecting) RedisCache.logError(error);
@@ -258,10 +197,7 @@ export class RedisCache implements CacheClient {
     // Reject queued commands before allowing another request to use this connection.
     delete this.client;
     client.destroy();
-    if (this.checkIsConnectionStopped()) return;
-    this.connect(this.options.connectionRetriesCount).catch((error: unknown) =>
-      RedisCache.logError(error),
-    );
+    this.startConnecting();
   }
 
   private async waitForCommand<T>(
@@ -276,10 +212,8 @@ export class RedisCache implements CacheClient {
     const commandTimeout = delay(timeoutMs, undefined, {
       signal: timerAbortController.signal,
     }).then(() => {
-      const timeoutError = new Error(timeoutMessage);
-      RedisCache.logError(timeoutError);
       this.resetConnection(client);
-      throw timeoutError;
+      throw new Error(timeoutMessage);
     });
     try {
       const commandResult = await Promise.race([

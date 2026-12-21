@@ -1,28 +1,20 @@
 <script setup lang="ts">
-  import { PageIntro, PageShell, UiLink } from '@app/components';
   import { useHead } from '@unhead/vue';
 
-  useHead({ title: 'Page not found — Vue Boilerplate' });
+  useHead({ title: '404 · Page not found' });
 </script>
 
 <template>
-  <PageShell>
-    <PageIntro eyebrow="404 / ROUTE NOT FOUND">
-      <template #title>
-        This page is
-        <br />
-        off the map.
-      </template>
-      The application is still here. Open the overview or explore the data flow.
-    </PageIntro>
-    <div class="flex flex-wrap items-center gap-3">
-      <UiLink
-        to="/"
-        appearance="primary"
-      >
-        Back to Overview
-      </UiLink>
-      <UiLink to="/lab">Open Data Lab ↗</UiLink>
-    </div>
-  </PageShell>
+  <main
+    class="grid min-h-dvh place-content-center gap-5 px-6 text-center text-slate-900"
+  >
+    <p class="font-mono text-emerald-700">404</p>
+    <h1 class="text-4xl font-bold tracking-tight">Page not found</h1>
+    <RouterLink
+      class="underline underline-offset-4"
+      to="/"
+    >
+      Back to home
+    </RouterLink>
+  </main>
 </template>

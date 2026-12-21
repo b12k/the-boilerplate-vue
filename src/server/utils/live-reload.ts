@@ -2,16 +2,21 @@ import type { NextFunction, Request, Response } from 'express';
 
 import { env } from '@server/env';
 
-export function liveReload(
-  request: Request,
-  response: Response,
-  next: NextFunction,
-) {
-  const isLiveReloadOn = !env.IS_PROD && Boolean(env.LIVE_RELOAD_PATH);
-  const isLiveReloadRequest =
-    request.method === 'GET' && request.path === `/${env.LIVE_RELOAD_PATH}`;
+import { serverState } from './server-state';
 
-  if (!isLiveReloadOn || !isLiveReloadRequest) {
+const connections = new Set<Response>();
+
+function closeLiveReloadConnections() {
+  for (const response of connections) response.end();
+}
+
+function liveReload(request: Request, response: Response, next: NextFunction) {
+  if (
+    !env.CLIENT_LIVE_RELOAD_PATH ||
+    serverState.status === 'DRAINING' ||
+    request.method !== 'GET' ||
+    request.path !== `/${env.CLIENT_LIVE_RELOAD_PATH}`
+  ) {
     next();
     return;
   }
@@ -20,7 +25,9 @@ export function liveReload(
   response.setHeader('Connection', 'keep-alive');
   response.setHeader('Cache-Control', 'no-cache');
 
+  connections.add(response);
+  response.once('close', () => connections.delete(response));
   response.write('data:\n\n');
-
-  request.on('close', () => response.end());
 }
+
+export { closeLiveReloadConnections, liveReload };

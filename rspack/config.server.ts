@@ -18,11 +18,14 @@ export default {
     index: './src/app/server.entry.ts',
   },
   externals: [
-    ({ request }, resolveExternal) => {
+    ({ context, request }, resolveExternal) => {
       if (
         !request ||
         request.includes('!') ||
         request.startsWith('.') ||
+        // Bundle ESM-only entries and their private dependencies, keeping Vue shared.
+        request === 'vue-router/experimental' ||
+        (context?.includes('node_modules') && request !== 'vue') ||
         request.startsWith('@app/') ||
         request.startsWith('@server/')
       ) {
@@ -56,7 +59,7 @@ export default {
   },
   plugins: [
     ...baseConfig.plugins,
-    createManifestPlugin(true),
+    ...(env.IS_PROD ? [] : [createManifestPlugin(true)]),
     createProgressPlugin(true),
   ],
   target: 'node',

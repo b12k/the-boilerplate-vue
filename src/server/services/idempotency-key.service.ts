@@ -31,45 +31,33 @@ function trimSlashes(path: string) {
   return path.replaceAll(/^\/|\/$/gu, '');
 }
 
+const cacheRules = Object.entries(idempotencyConfig.paths).map(
+  ([pattern, computeKey]) => ({
+    computeKey,
+    matchPath: match(trimSlashes(pattern)),
+  }),
+);
+
 function computeIdempotencyKey(context: Context) {
-  const { baseUrl, url } = context;
-  const pathname = trimSlashes((baseUrl + url).split('?')[0] ?? '');
-  const matchedCacheRule = Object.entries(idempotencyConfig.paths)
-    .map(([routePattern, computeKey]) => {
-      const matchedPath = match(trimSlashes(routePattern), {
-        decode: decodeURIComponent,
-      })(pathname);
-      return matchedPath === false
-        ? undefined
-        : { computeKey, params: matchedPath.params };
-    })
-    .find(Boolean);
-
-  if (!matchedCacheRule) return false;
-
-  const routeParams = mapValues(matchedCacheRule.params, (parameter) =>
-    Array.isArray(parameter) ? parameter.join('/') : String(parameter),
+  const pathname = trimSlashes(
+    (context.baseUrl + context.url).split('?')[0] ?? '',
   );
-
-  const cacheKeyPrefix = idempotencyConfig.beforeCompute
-    ? idempotencyConfig.beforeCompute(context, routeParams)
-    : '';
-
-  if (cacheKeyPrefix === false) return false;
-
-  const routeCacheKey = matchedCacheRule.computeKey(context, routeParams);
-
-  if (typeof routeCacheKey !== 'string' || !routeCacheKey) {
-    return false;
+  for (const { computeKey, matchPath } of cacheRules) {
+    const matched = matchPath(pathname);
+    if (matched) {
+      const params = mapValues(matched.params, (parameter) =>
+        Array.isArray(parameter) ? parameter.join('/') : String(parameter),
+      );
+      const prefix = idempotencyConfig.beforeCompute?.(context, params) ?? '';
+      if (prefix === false) return false;
+      const key = computeKey(context, params);
+      if (!key) return false;
+      const suffix = idempotencyConfig.afterCompute?.(context, params) ?? '';
+      if (suffix === false) return false;
+      return hashKey(JSON.stringify([prefix, key, suffix]));
+    }
   }
-
-  const cacheKeySuffix = idempotencyConfig.afterCompute
-    ? idempotencyConfig.afterCompute(context, routeParams)
-    : '';
-
-  if (cacheKeySuffix === false) return false;
-
-  return hashKey(`${cacheKeyPrefix}${routeCacheKey}${cacheKeySuffix}`);
+  return false;
 }
 
 export { computeIdempotencyKey, type IdempotencyConfig };

@@ -7,4 +7,3 @@ export * from './language.middleware';
 export * from './readiness.middleware';
 export * from './source-maps.middleware';
 export * from './ssr.middleware';
-export { mocksRouter } from '@server/routes';

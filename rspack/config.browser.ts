@@ -4,13 +4,12 @@ import { baseConfig } from './config.base';
 import { env } from './env';
 import { createImageLoader, cssLoader } from './loaders';
 import {
-  bundleStatsWebpackPlugin,
   createManifestPlugin,
   createProgressPlugin,
   cssExtractRspackPlugin,
   swcJsMinimizerRspackPlugin,
 } from './plugins';
-import { getCacheConfig, getFilenameJs, getVendorName } from './utils';
+import { getCacheConfig, getJsFilename, getVendorName } from './utils';
 
 export default {
   ...baseConfig,
@@ -22,15 +21,14 @@ export default {
     rules: [...baseConfig.module.rules, cssLoader, createImageLoader()],
   },
   output: {
-    chunkFilename: getFilenameJs('chunk', env.IS_PROD),
-    filename: getFilenameJs('[name]', env.IS_PROD),
+    chunkFilename: getJsFilename('chunk', env.IS_PROD),
+    filename: getJsFilename('[name]', env.IS_PROD),
     publicPath: env.OUTPUT_PUBLIC_PATH,
   },
   plugins: [
     ...baseConfig.plugins,
     createManifestPlugin(),
     createProgressPlugin(),
-    ...(env.STATS_ENABLED ? [bundleStatsWebpackPlugin] : []),
     ...(env.IS_PROD
       ? [cssExtractRspackPlugin, swcJsMinimizerRspackPlugin]
       : []),
@@ -43,7 +41,7 @@ export default {
             cacheGroups: {
               async: {
                 chunks: 'async',
-                filename: getFilenameJs('vendor', env.IS_PROD),
+                filename: getJsFilename('vendor', env.IS_PROD),
                 minChunks: 2,
                 minSize: 0,
                 name: getVendorName,
@@ -58,7 +56,7 @@ export default {
               },
               vendor: {
                 chunks: 'all',
-                filename: getFilenameJs('vendor', env.IS_PROD),
+                filename: getJsFilename('vendor', env.IS_PROD),
                 name: getVendorName,
                 test: /[/\\]node_modules[/\\]/u,
               },
@@ -74,13 +72,10 @@ export default {
           headers: {
             'Access-Control-Allow-Origin': '*',
             'Cache-Control': 'no-store',
-            'Service-Worker-Allowed': '/',
           },
           hot: true,
-          ...(env.WDS_PORT !== undefined && { port: env.WDS_PORT }),
+          port: env.WDS_PORT,
         },
-        lazyCompilation: env.WDS_PORT
-          ? { serverUrl: `http://localhost:${env.WDS_PORT}` }
-          : true,
+        lazyCompilation: { serverUrl: `http://localhost:${env.WDS_PORT}` },
       }),
 } satisfies Configuration;

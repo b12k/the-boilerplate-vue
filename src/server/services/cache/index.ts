@@ -1,1 +1,1 @@
-export { cacheService } from './cache.service';
+export { type CacheReservation, cacheService } from './cache.service';

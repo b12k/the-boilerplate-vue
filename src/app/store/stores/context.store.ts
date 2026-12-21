@@ -1,9 +1,9 @@
 import { defineStore } from 'pinia';
 import { inject } from 'vue';
 
-import { hot, initialContextKey } from '../utils';
+import { enableStoreHmr, initialContextKey } from '../utils';
 
-export const context = hot(
+export const context = enableStoreHmr(
   defineStore('context', {
     state: () => {
       const injectedContext = inject(initialContextKey);

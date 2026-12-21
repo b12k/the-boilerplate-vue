@@ -1,36 +1,23 @@
+import { pick } from 'es-toolkit/object';
 import { readFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import path from 'node:path';
-import { z } from 'zod';
 
 import { parseJson } from '../utils/parse-json';
-import { envSchema } from './env-schema';
+import { parseEnv } from './env-schema';
 
 /* oxlint-disable node/no-process-env -- Server environment variables are read and validated only in this module. */
-const envParseResult = envSchema.safeParse(process.env);
-if (!envParseResult.success) {
-  throw new Error(z.prettifyError(envParseResult.error));
-}
-const envVariables = envParseResult.data;
-const redisUrl = new URL(
-  `redis://${envVariables.REDIS_HOST}:${envVariables.REDIS_PORT}`,
-);
-if (envVariables.REDIS_PASSWORD) {
-  redisUrl.username = 'default';
-  redisUrl.password = encodeURIComponent(envVariables.REDIS_PASSWORD);
-}
-const { version: VERSION } = parseJson<{ version: string }>(
+const envVariables = parseEnv(process.env);
+process.env['NODE_ENV'] ??= envVariables.NODE_ENV;
+const { version: CLIENT_VERSION } = parseJson<{ version: string }>(
   await readFile(new URL('../../../package.json', import.meta.url), 'utf8'),
 );
 const { dirname } = import.meta;
 const serverDirname = path.resolve(dirname, '..');
 const IS_PROD = envVariables.NODE_ENV !== 'development';
-const ASSETS_LOCATION_PATH = path.resolve(
-  serverDirname,
-  IS_PROD ? '../' : '../../dist',
-);
+const ASSETS_LOCATION_PATH = path.resolve(serverDirname, '../../dist');
 const PUBLIC_PATH = path.resolve(ASSETS_LOCATION_PATH, 'public');
-const CLIENT_MANIFEST_PATH = path.resolve(PUBLIC_PATH, 'manifest.json');
+const ASSETS_MANIFEST_PATH = path.resolve(PUBLIC_PATH, 'manifest.json');
 const SSR_RENDERER_PATH = path.resolve(ASSETS_LOCATION_PATH, 'ssr/index.cjs');
 const SSR_MANIFEST_PATH = path.resolve(
   ASSETS_LOCATION_PATH,
@@ -38,26 +25,36 @@ const SSR_MANIFEST_PATH = path.resolve(
 );
 const VIEWS_PATH = path.resolve(serverDirname, 'views');
 const FAVICON_PATH = path.resolve(PUBLIC_PATH, 'favicon.ico');
-const HOSTNAME = hostname();
 
 const env = {
   ...envVariables,
   ASSETS_LOCATION_PATH,
-  CACHE_SALT: IS_PROD ? VERSION : Date.now().toString(),
-  CLIENT_MANIFEST_PATH,
+  ASSETS_MANIFEST_PATH,
+  CLIENT_LIVE_RELOAD_PATH: IS_PROD
+    ? undefined
+    : envVariables.CLIENT_LIVE_RELOAD_PATH,
+  CLIENT_VERSION,
   DEBUG: !IS_PROD,
   FAVICON_PATH,
-  HOSTNAME,
-  IS_OVERRIDDEN: false,
+  HOSTNAME: hostname(),
   IS_PROD,
   PUBLIC_PATH,
-  REDIS_URL: redisUrl.href,
   SSR_MANIFEST_PATH,
   SSR_RENDERER_PATH,
-  VERSION,
   VIEWS_PATH,
 };
 
-type Env = typeof env;
+const PRIVATE_SETTING_PATTERN = /PASSWORD|TOKEN|SECRET|INTERNAL|HIDDEN/iu;
+function getClientEnv<T extends object>(settings: T) {
+  type ClientKey = Extract<keyof T, `CLIENT_${string}`>;
+  return pick(
+    settings,
+    Object.keys(settings).filter(
+      (name): name is ClientKey =>
+        name.startsWith('CLIENT_') && !PRIVATE_SETTING_PATTERN.test(name),
+    ),
+  );
+}
+const clientEnv = getClientEnv(env);
 
-export { env, type Env };
+export { clientEnv, env, getClientEnv, PRIVATE_SETTING_PATTERN };

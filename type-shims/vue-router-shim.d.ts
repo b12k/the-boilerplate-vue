@@ -1,7 +1,7 @@
 declare module 'vue-router' {
   interface RouteMeta {
-    noPreFetchAwait?: boolean | undefined;
     responseCode?: number | undefined;
+    shouldAwaitPrefetch?: boolean;
   }
 }
 

@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html{{ head.htmlAttrs | safe }}>
   <head>
-    <meta http-equiv="X-UA-Compatible" content="ie=edge">
     {{ head.headTags | safe }}
     {% if criticalCss %}
       {# Critical CSS is generated at runtime; its template expression is not CSS. #}
@@ -20,8 +19,10 @@
     {{ head.bodyTagsOpen | safe }}
     <div id="app">{{ html | safe }}</div>
     {{ head.bodyTags | safe }}
-    {% if context.isDebug %}
-      {% include "_env.njk" %}
+    {% if debug %}
+      <div style="position:fixed;bottom:1rem;right:1rem;z-index:9999">
+        {% include "_env.njk" %}
+      </div>
     {% endif %}
     <script nonce="{{ nonce }}">
       window.INITIAL_STATE = {{ state | safe }};
@@ -30,7 +31,7 @@
       });
     </script>
   </body>
-  {% if not env.IS_PROD and env.LIVE_RELOAD_PATH %}
+  {% if liveReloadPath %}
     {% include "_live-reload.njk" %}
   {% endif %}
 </html>

@@ -1,7 +1,13 @@
 allowBuilds:
   '@swc/core': true
-  core-js: true
-  esbuild: true
   oxc-resolver: true
-  unrs-resolver: true
 minimumReleaseAge: 0
+packageExtensions:
+  # Only SWC's --watch command needs this optional peer.
+  '@swc/cli@0.8.2':
+    dependencies:
+      chokidar: 5.0.0
+overrides:
+  # GHSA-c859-jr93-m5j4: both watchers still depend on affected major versions.
+  '@swc/cli@0.8.2>minimatch': 11.0.19
+  'nodemon@3.1.14>minimatch': 11.0.19

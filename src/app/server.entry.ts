@@ -1,75 +1,86 @@
-import type { Context } from '@server/services';
+import type { ClientContext } from '@server/services';
 import type { Logger } from 'pino';
-import type { AsyncReturnType } from 'type-fest';
 
 import { checkIsRedirectResponseCode } from '@server/utils/check-is-redirect-response-code';
 import { createHead } from '@unhead/vue/server';
+import { omit } from 'es-toolkit/object';
 import { createMemoryHistory } from 'vue-router';
 import { renderToString } from 'vue/server-renderer';
 
 import { createApp } from './create-app';
-import { execRoutePreFetch } from './router';
+import { prefetchRoute } from './router';
 import { execInSsrOrAbort } from './utils';
 
 type Render = typeof render;
 
-type RenderResult = AsyncReturnType<Render>;
+type RenderedPage = NonNullable<Awaited<ReturnType<Render>>['page']>;
 
 async function render(
-  context: Context,
+  context: ClientContext,
   logger: Logger,
   ssrAbortSignal: AbortSignal,
 ) {
-  const { app, head, pinia, router, useStore } = await execInSsrOrAbort(
+  const { app, head, pinia, router, useStore } = createApp({
+    head: createHead(),
+    history: createMemoryHistory(context.baseUrl),
+    initialState: { context },
+    logger,
+    ssrAbortSignal,
+  });
+  await execInSsrOrAbort(async () => {
+    await router.push(context.url);
+    await router.isReady();
+  }, ssrAbortSignal);
+
+  const currentRoute = router.currentRoute.value;
+  if (currentRoute.redirectedFrom) {
+    const status = currentRoute.redirectedFrom.meta.responseCode ?? 302;
+    if (!checkIsRedirectResponseCode(status)) {
+      throw new Error(`Invalid redirect status: ${status}`);
+    }
+    return {
+      redirect: router.resolve(currentRoute.fullPath).href,
+      status,
+    };
+  }
+
+  await execInSsrOrAbort(
     () =>
-      createApp({
-        head: createHead(),
-        history: createMemoryHistory(context.baseUrl),
-        initialState: { context },
+      prefetchRoute(currentRoute, {
+        isSsr: true,
         logger,
-        ssrAbortSignal,
+        signal: ssrAbortSignal,
+        useStore,
       }),
     ssrAbortSignal,
   );
-
-  const currentRoute = router.currentRoute.value;
-  let responseCode = currentRoute.redirectedFrom
-    ? (currentRoute.redirectedFrom.meta.responseCode ?? 302)
-    : currentRoute.meta.responseCode;
-  let responsePath = currentRoute.path;
-  const ssrContext = { modules: new Set<string>() };
-  let html = '';
-
-  if (checkIsRedirectResponseCode(responseCode)) {
-    responsePath = router.resolve(currentRoute.fullPath).href;
-  } else {
-    await execInSsrOrAbort(
-      () =>
-        execRoutePreFetch(currentRoute, {
-          isSsr: true,
-          logger,
-          prefetchAbortSignal: ssrAbortSignal,
-          useStore,
-        }),
-      ssrAbortSignal,
-    );
-    responseCode = currentRoute.meta.responseCode ?? responseCode;
-    html = await execInSsrOrAbort(
-      () => renderToString(app, ssrContext),
-      ssrAbortSignal,
-    );
+  const status = currentRoute.meta.responseCode ?? 200;
+  if (checkIsRedirectResponseCode(status)) {
+    throw new Error(`Redirect status ${status} requires a router redirect`);
   }
+
+  // Vue can finish rendering partial HTML after a component fails.
+  // oxlint-disable-next-line init-declarations -- Only populated on the first unhandled component error.
+  let renderError: Error | undefined;
+  app.config.errorHandler = (error) => {
+    renderError ??= Error.isError(error) ? error : new Error(String(error));
+  };
+  const ssrContext = { modules: new Set<string>() };
+  const html = await execInSsrOrAbort(
+    () => renderToString(app, ssrContext),
+    ssrAbortSignal,
+  );
+  if (renderError) throw renderError;
   return {
-    currentRoute: {
-      meta: { ...currentRoute.meta, responseCode },
-      name: currentRoute.name?.toString() ?? currentRoute.path,
-      path: responsePath,
+    page: {
+      head: head.render(),
+      html,
+      modules: [...ssrContext.modules],
+      // The HTTP response adds its own context, including on cache hits.
+      state: omit(pinia.state.value, ['context']),
     },
-    head: head.render(),
-    html,
-    modules: [...ssrContext.modules],
-    state: { ...pinia.state.value, context: useStore('context').$state },
+    status,
   };
 }
 
-export { render, type Render, type RenderResult };
+export { render, type Render, type RenderedPage };

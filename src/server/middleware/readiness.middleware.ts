@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 
-import { serverReadiness } from '@server/utils';
+import { serverState } from '@server/utils';
 
 import { healthMiddleware } from './health.middleware';
 
@@ -9,7 +9,7 @@ export function readinessMiddleware(
   response: Response,
   next: NextFunction,
 ) {
-  if (!serverReadiness.isReady) {
+  if (serverState.status !== 'OK') {
     healthMiddleware(request, response);
     return;
   }

@@ -1,12 +1,10 @@
 import type { AxiosError } from 'axios';
 import type { NextFunction, Request, Response } from 'express';
 
-import { env } from '@server/env';
 import { SsrResponseTimeoutError } from '@server/utils';
-import { stringify } from 'safe-stable-stringify';
 
-import { getOptionalContext } from './context.middleware';
-import { setHtmlSecurityHeaders } from './helmet.middleware';
+import { getDebugDetails } from './context.middleware';
+import { htmlSecurityMiddleware } from './helmet.middleware';
 
 const MIN_ERROR_STATUS = 400;
 const MAX_ERROR_STATUS = 599;
@@ -38,8 +36,11 @@ export function errorMiddleware(
   }
 
   response.setHeader('Cache-Control', 'no-store');
-  setHtmlSecurityHeaders(request, response);
-  const context = getOptionalContext();
+  if (!response.hasHeader('Content-Security-Policy')) {
+    htmlSecurityMiddleware(request, response, (policyError) => {
+      if (policyError) throw policyError;
+    });
+  }
   const status = 'status' in error ? error.status : undefined;
   const statusCode = 'statusCode' in error ? error.statusCode : undefined;
   const responseCode =
@@ -51,19 +52,8 @@ export function errorMiddleware(
         code <= MAX_ERROR_STATUS,
     ) ?? 500;
 
-  if (context?.isDebug) {
-    response.status(responseCode).render('debug', {
-      details: stringify({
-        context,
-        env,
-        error: error.stack?.split('\n').map((line) => line.trim()),
-        request,
-      })?.replaceAll('<', String.raw`\u003C`),
-      message: error.message,
-      nonce: request.nonce,
-    });
-    return;
-  }
-
-  response.status(responseCode).render('500');
+  response.status(responseCode).render('500', {
+    debug: getDebugDetails(request, error),
+    responseCode,
+  });
 }
