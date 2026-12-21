@@ -16,7 +16,7 @@ SSR and the browser use the same `context.env`. Only validated or derived keys s
 
 Every failure writes one error log with the full request, response, SSR context, error and environment. Repeated objects point to their first occurrence. `REDACT_LOGS=true` masks credentials, cookies and settings with private names in the log stream.
 
-Set `DEVELOPMENT_DEBUG=true` with `NODE_ENV=development` to render [500-development.njk](../src/server/views/500-development.njk) on a failure. The page shows the message, the stack and the same diagnostics as the error log, unredacted, with Water.css and Highlight.js from a CDN. It reloads when the development server restarts. Any other environment serves [500.njk](../src/server/views/500.njk) without diagnostics.
+Set `DEVELOPMENT_DEBUG=true` with `NODE_ENV=development` to render [500-development.njk](../src/server/views/500-development.njk) on a failure. The page shows the message, the stack and the same diagnostics as the error log, unredacted, with Highlight.js from a CDN for syntax highlighting. It reloads when the development server restarts. Any other environment serves [500.njk](../src/server/views/500.njk) without diagnostics.
 
 In production, set `DEBUG_TOKEN` to a private UUID and send the matching token with the request to use the controls below. Prefer a header: a token in a URL can reach logs and browser history. The server reads controls from cookies, headers and query parameters, in that order. It removes them from the public URL and query in the initial state.
 
