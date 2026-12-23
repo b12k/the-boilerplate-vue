@@ -50,11 +50,14 @@ See the [architecture map](docs/architecture.md) to find the entry points. The l
 
 ```sh
 pnpm check        # Types, code, styles, formatting and unused code
+pnpm test         # Build and run your tests in tests/*.test.ts
 pnpm start:local  # Build and run production locally with .env
 pnpm build        # Create dist for deployment
 pnpm stats        # Build and serve the browser bundle report
 ```
 
 The browser build targets `esnext`. Stop `pnpm dev` before running commands that rebuild `dist`.
+
+Add your own `node:test` cases in `tests/*.test.ts`. For SSR tests, [the optional fixture](tests/ssr-fixture.ts) starts a local server with an in-memory cache. Import `origin` and `closeServer` from `./ssr-fixture`. Use `origin` for requests and call `after(closeServer)` with the `after` hook from `node:test`.
 
 `pnpm deps:check` follows [.ncurc.json](.ncurc.json). Use `pnpm outdated` to include TypeScript. The current `vue-tsc` and SWC loader require the TypeScript 6 toolchain.
