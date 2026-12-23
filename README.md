@@ -58,6 +58,12 @@ pnpm stats        # Build and serve the browser bundle report
 
 The browser build targets `esnext`. Stop `pnpm dev` before running commands that rebuild `dist`.
 
-Add [Rstest](https://rstest.rs/) cases alongside the [client router example](tests/client/router.test.ts) or the [server configuration example](tests/server/env.test.ts). `pnpm check:test` runs without building `dist` or starting Redis.
+`pnpm check:test` runs [Rstest](https://rstest.rs/) without building `dist` or starting Redis. Use these examples as starting points:
+
+- [Vue component](tests/client/page-404.test.ts): render the 404 page to HTML and check that its home link keeps the current language.
+- [Pinia store](tests/client/context.store.test.ts): hydrate separate stores for two languages.
+- [API service](tests/client/api.service.test.ts): replace a pending request by `cancelKey` using a local Axios adapter.
+- [Client router](tests/client/router.test.ts): navigate to an unknown URL.
+- [Server configuration](tests/server/env.test.ts): check the cache default without Redis settings.
 
 `pnpm deps:check` follows [.ncurc.json](.ncurc.json). Use `pnpm outdated` to include TypeScript. The current `vue-tsc` and SWC loader require the TypeScript 6 toolchain.
