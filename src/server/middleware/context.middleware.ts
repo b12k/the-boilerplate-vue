@@ -12,13 +12,14 @@ function contextMiddleware(
 ) {
   contextStorage.run(buildContext(request), next);
 }
-function getOptionalContext() {
-  return contextStorage.getStore();
-}
 function getContext() {
-  const context = getOptionalContext();
+  const context = contextStorage.getStore();
   if (context) return context;
   throw new Error('Missing request context');
 }
+// Errors thrown before the context middleware have no SSR state to report.
+function getMaybeContext() {
+  return contextStorage.getStore();
+}
 
-export { contextMiddleware, getContext, getOptionalContext };
+export { contextMiddleware, getContext, getMaybeContext };

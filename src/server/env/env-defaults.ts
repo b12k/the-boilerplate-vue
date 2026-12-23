@@ -1,4 +1,5 @@
 export const envDefaults = {
+  CACHE: false,
   CACHE_CRITICAL_CSS: true,
   CACHE_CRITICAL_CSS_BUDGET_MS: 10_000,
   CACHE_CRITICAL_CSS_MAX_HTML_BYTES: 1_048_576,
@@ -7,6 +8,8 @@ export const envDefaults = {
   CACHE_CRITICAL_CSS_TTL_SEC: 86_400,
   CACHE_RENDER: true,
   CACHE_RENDER_TTL_SEC: 86_400,
+  CLIENT_LIVE_RELOAD_PATH: '__live-reload',
+  DEVELOPMENT_DEBUG: false,
   LOG_LEVEL: 'info',
   NODE_ENV: 'production',
   PORT: 8080,

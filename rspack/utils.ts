@@ -3,6 +3,7 @@ import type { ClientManifest } from '@server/services/ssr-assets.service';
 import type { FileDescriptor } from 'rspack-manifest-plugin';
 
 import { uniq } from 'es-toolkit/array';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
 import { env } from './env';
@@ -81,20 +82,9 @@ function generateManifest(
       })
       .filter(Boolean),
   );
-  const asyncAssets = reduceManifestFiles(
-    files
-      .filter(({ isInitial }) => !isInitial)
-      .map(({ path: filePath }) => filePath),
-  );
   return {
-    css: {
-      async: uniq(asyncAssets.css),
-      initial: initialAssets.css,
-    },
-    js: {
-      async: asyncAssets.js,
-      initial: initialAssets.js,
-    },
+    buildId: randomUUID(),
+    initial: initialAssets,
     modules: generateModuleAssets(compilation, files),
   };
 }
@@ -109,7 +99,7 @@ function getCacheConfig(target: 'browser' | 'server', isProduction: boolean) {
   } satisfies PersistentCacheOptions;
 }
 
-function getFilenameJs(name: string, isProduction: boolean) {
+function getJsFilename(name: string, isProduction: boolean) {
   return isProduction
     ? `public/js/${name}.[contenthash:8].js`
     : `public/js/[name].js`;
@@ -123,4 +113,4 @@ function getVendorName(module?: Module) {
   return packagePathMatch?.groups?.['packageName'] ?? 'other';
 }
 
-export { generateManifest, getCacheConfig, getFilenameJs, getVendorName };
+export { generateManifest, getCacheConfig, getJsFilename, getVendorName };

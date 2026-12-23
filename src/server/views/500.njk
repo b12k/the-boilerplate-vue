@@ -3,10 +3,64 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <title>Document</title>
+    <meta name="robots" content="noindex">
+    <title>{{ responseCode }} · Unable to load the page</title>
+    <style>
+      body {
+        display: grid;
+        min-height: 100vh;
+        min-height: 100dvh;
+        margin: 0;
+        place-items: center;
+        background: #0d1016;
+        color: #f2f5fa;
+        font: 16px/1.5 system-ui, sans-serif;
+        text-align: center;
+      }
+
+      main { max-width: 100%; padding: 2rem 1.5rem; box-sizing: border-box; }
+      img { display: block; width: min(100%, 320px); height: auto; margin: 0 auto 1.5rem; }
+
+      span {
+        padding: 4px 12px;
+        border: 1px solid #743d43;
+        border-radius: 6px;
+        background: #331f27;
+        color: #ff9c97;
+        font: 600 14px monospace;
+      }
+
+      h1 {
+        margin: 1.5rem 0 0.75rem;
+        font-size: clamp(1.75rem, 4vw, 2.5rem);
+        letter-spacing: -0.035em;
+        line-height: 1.2;
+      }
+
+      p { margin: 0 0 2rem; color: #aab6c9; }
+
+      a {
+        display: inline-block;
+        padding: 12px 20px;
+        border-radius: 8px;
+        background: #66e3b3;
+        color: #0d1016;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      a:hover { background: #8af1c9; }
+      a:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+    </style>
   </head>
   <body>
-    <p>Unable to load the page. Please try again later.</p>
+    <main>
+      <img width="320" height="180" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMTgwIj48ZWxsaXBzZSBjeD0iMTU3IiBjeT0iMTYyIiByeD0iMTQ4IiByeT0iMTAiIGZpbGw9IiMwNjA4MGQiLz48ZyBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxnIGZpbGw9IiMyNDJlM2UiIHN0cm9rZT0iIzc0ODM5OSIgc3Ryb2tlLXdpZHRoPSIyIj48cmVjdCB4PSIxNiIgeT0iNjAiIHdpZHRoPSI5MyIgaGVpZ2h0PSIzMSIgcng9IjYiLz48cmVjdCB4PSIxNiIgeT0iOTUiIHdpZHRoPSI5MyIgaGVpZ2h0PSIzMSIgcng9IjYiLz48cmVjdCB4PSIxNiIgeT0iMTMwIiB3aWR0aD0iOTMiIGhlaWdodD0iMzEiIHJ4PSI2Ii8+PHBhdGggc3Ryb2tlPSIjMGQxMDE2IiBzdHJva2Utd2lkdGg9IjYiIGQ9Ik0zMCA3NmgyOG0tMjggMzVoMjhtLTI4IDM1aDI4Ii8+PHBhdGggc3Ryb2tlPSIjZmY4NTdjIiBzdHJva2Utd2lkdGg9IjYiIGQ9Ik05NCA3NmgwbTAgMzVoMG0wIDM1aDAiLz48cGF0aCBzdHJva2U9IiM3NDgzOTkiIHN0cm9rZS13aWR0aD0iNiIgZD0iTTgyIDc2aDBtMCAzNWgwbTAgMzVoMCIvPjwvZz48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM2MGRjYjEiIHN0cm9rZS13aWR0aD0iNSIgZD0iTTE4IDE0MkMtMTYgMTY3IDQ2IDE3NiA4MSAxNjZTMTY5IDE4OSAxNTEgMTE1Ii8+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZiMDUzIiBzdHJva2Utd2lkdGg9IjE5IiBkPSJNMjM2IDE1MVEyOTQgMTYzIDI5NCAxMjZUMzA5IDk1Ii8+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjYzc2ODJlIiBzdHJva2Utd2lkdGg9IjYiIGQ9Ik0yNzYgMTQ0bDcgMTRtMi0zMSAxOCAzbS0xNC0yNCAxNCA3Ii8+PHBhdGggZmlsbD0iI2ZmYjA1MyIgZD0iTTE4NSA4M1ExNDkgMTE2IDE2NiAxNjBIMjYxUTI3NCAxMTYgMjM5IDgwIi8+PGVsbGlwc2UgY3g9IjIxMSIgY3k9IjEzNyIgcng9IjMyIiByeT0iMjUiIGZpbGw9IiNmZmYxZDkiLz48cGF0aCBmaWxsPSIjZmZiMDUzIiBzdHJva2U9IiMzMDFlMjIiIHN0cm9rZS13aWR0aD0iMyIgZD0iTTE1OCA2MkwxNTkgMTVRMTYwIDkgMTg4IDM0UTIxMSAyOCAyMzQgMzRRMjY0IDggMjY0IDE2TDI2NSA2MkMyODcgMTM0IDEzNSAxMzQgMTU4IDYyWiIvPjxwYXRoIGZpbGw9IiNlOTdjNmYiIGQ9Ik0xNjUgNDlWMjVMMTgyIDM5Wk0yNTcgNDlWMjVMMjQxIDM5WiIvPjxwYXRoIGZpbGw9IiNjNzY4MmUiIGQ9Ik0xOTIgMzVxNyAzMCAxMC0yTTIwNyAzMnE1IDM2IDEwIDBNMjIzIDMzcTMgMzEgMTAgMk0xNTcgNzZsMTcgNS0xNSAzTTI2NiA3NmwtMTcgNSAxNSAzIi8+PGcgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjMzAxZTIyIiBzdHJva2Utd2lkdGg9IjIuNSI+PGNpcmNsZSBjeD0iMTg5IiBjeT0iNjgiIHI9IjE3Ii8+PGNpcmNsZSBjeD0iMjMzIiBjeT0iNjgiIHI9IjE3Ii8+PC9nPjxwYXRoIHN0cm9rZT0iIzE3MTUxYyIgc3Ryb2tlLXdpZHRoPSIxNSIgZD0iTTE5MyA2NWgwbTQ0IDBoMCIvPjxwYXRoIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI0IiBkPSJNMTk1IDYyaDBtNDQgMGgwIi8+PHBhdGggZmlsbD0iI2ZmZjFkOSIgZD0iTTIxMSA4M0MxODggNjggMTc5IDEwNiAyMTEgMTAyQzI0MyAxMDYgMjM0IDY4IDIxMSA4MyIvPjxwYXRoIHN0cm9rZT0iIzM1MjUyYSIgc3Ryb2tlLXdpZHRoPSIyLjYiIGZpbGw9Im5vbmUiIGQ9Ik0yMDcgODNoOGwtNCA0ek0yMTEgODdxLTMgNy05IDNtOS0zcTMgNyA5IDMiLz48cGF0aCBzdHJva2U9IiNmZmUwYjgiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTE3MCA4OGwtMjYtM20yOCA5LTIxIDVtMTAxLTExIDI2LTNtLTI4IDkgMjEgNSIvPjxnIHRyYW5zZm9ybT0icm90YXRlKC0yNCAxNDcgMTA5KSIgc3Ryb2tlPSIjMTYzMzNiIiBzdHJva2Utd2lkdGg9IjIiPjxwYXRoIHN0cm9rZT0iI2UwZWFmNSIgc3Ryb2tlLXdpZHRoPSI0IiBkPSJNMTQyIDk4Vjg1bTEwIDEzVjg1Ii8+PHBhdGggZmlsbD0iIzYwZGNiMSIgZD0iTTEzNiA5NmgyMnYxNXEwIDgtMTEgOHQtMTEtOHoiLz48L2c+PHBhdGggZmlsbD0iI2ZmYjA1MyIgc3Ryb2tlPSIjMzAxZTIyIiBzdHJva2Utd2lkdGg9IjIuNSIgZD0iTTE4NSAxMTRsLTIzIDZjLTE1LTE0LTMwIDgtMTQgMTdxOSA2IDM2LTFNMjM5IDE0OWMtMTMtMy0xOSAxNC03IDE0aDIwcTkgMCA5LTEyTTE4MiAxNDljMTMtMyAxOSAxNCA3IDE0aC0yMHEtOSAwLTgtMTIiLz48cGF0aCBzdHJva2U9IiNmZjk3OGQiIHN0cm9rZS13aWR0aD0iMyIgZD0iTTEyNCA3NWwtMTAtNW0xNS0yLTQtMTJtMTIgMTEgNC04Ii8+PC9nPjwvc3ZnPg==" alt="A wide-eyed cat holding an unplugged server cable">
+      <span>{{ responseCode }}</span>
+      <h1>“It was like this when I got here.”</h1>
+      <p>We couldn’t load this page. Please try again later.</p>
+      <a href="/">Back to home</a>
+    </main>
   </body>
 </html>

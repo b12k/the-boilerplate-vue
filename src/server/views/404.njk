@@ -1,28 +1,12 @@
-<html>
+<!DOCTYPE html>
+<html lang="en">
   <head>
-    <script nonce="{{ nonce }}">
-      const notFoundPageUrl = [
-        window.location.origin,
-        '{{ lang }}',
-        '404',
-      ].join('/');
-      const pathname = window.location.pathname;
-      window.location.href = `${notFoundPageUrl}?url=${encodeURIComponent(pathname)}`;
-    </script>
-    <style>
-      body {
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        width: 100vw;
-        height: 100vh;
-        font-family: sans-serif;
-        font-size: 5vw;
-        font-weight: bolder;
-        display: flex;
-        overflow: hidden;
-      }
-    </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>404 · Page not found</title>
   </head>
-  <body>404 🤔</body>
+  <body>
+    <h1>404 · Page not found</h1>
+    <a href="/{{ lang }}">Back to home</a>
+  </body>
 </html>

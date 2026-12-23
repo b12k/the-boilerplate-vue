@@ -4,7 +4,6 @@ import {
   ProgressPlugin,
   SwcJsMinimizerRspackPlugin,
 } from '@rspack/core';
-import { BundleStatsWebpackPlugin } from 'bundle-stats-webpack-plugin';
 import { RspackManifestPlugin } from 'rspack-manifest-plugin';
 import { VueLoaderPlugin } from 'vue-loader';
 
@@ -24,9 +23,9 @@ const cssExtractRspackPlugin = new CssExtractRspackPlugin({
   filename: 'public/css/[name].[contenthash:8].css',
 });
 
-function createManifestPlugin(isSSR = false) {
+function createManifestPlugin(isSsr = false) {
   return new RspackManifestPlugin(
-    isSSR
+    isSsr
       ? { fileName: 'ssr/manifest.json', useEntryKeys: true }
       : {
           fileName: 'public/manifest.json',
@@ -40,16 +39,13 @@ const swcJsMinimizerRspackPlugin = new SwcJsMinimizerRspackPlugin({
   extractComments: false,
 });
 
-function createProgressPlugin(isSSR = false) {
+function createProgressPlugin(isSsr = false) {
   return new ProgressPlugin({
-    prefix: isSSR ? '[[[ Compile for SSR ]]]' : '[[[ Compile for Browser ]]]',
+    prefix: isSsr ? '[[[ Compile for SSR ]]]' : '[[[ Compile for Browser ]]]',
   });
 }
 
-const bundleStatsWebpackPlugin = new BundleStatsWebpackPlugin();
-
 export {
-  bundleStatsWebpackPlugin,
   createManifestPlugin,
   createProgressPlugin,
   cssExtractRspackPlugin,

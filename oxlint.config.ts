@@ -19,7 +19,7 @@ export default {
   env: {
     builtin: true,
   },
-  ignorePatterns: ['dist', 'node_modules', '.pocketbase'],
+  ignorePatterns: ['dist', 'node_modules'],
   jsPlugins: ['eslint-plugin-perfectionist'],
   options: {
     denyWarnings: true,
@@ -37,7 +37,7 @@ export default {
       env: {
         node: true,
       },
-      files: ['src/server/**', 'rspack/**', '*.mjs', '*.ts'],
+      files: ['src/server/**', 'rspack/**', 'tests/**', '*.mjs', '*.ts'],
     },
     {
       env: {
@@ -52,10 +52,16 @@ export default {
       },
     },
     {
-      files: ['src/server/**', 'rspack/**', '*.mjs', '*.ts'],
+      files: ['src/server/**', 'rspack/**', 'tests/**', '*.mjs', '*.ts'],
       rules: {
         // Server and build tooling can import Node.js built-in modules.
         'import/no-nodejs-modules': 'off',
+      },
+    },
+    {
+      files: ['src/server/**'],
+      rules: {
+        'unicorn/no-process-exit': 'off',
       },
     },
     {

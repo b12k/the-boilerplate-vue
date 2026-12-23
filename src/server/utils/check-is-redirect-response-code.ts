@@ -8,10 +8,12 @@ const REDIRECT_RESPONSE_CODES = {
 const redirectResponseCodes = new Set<number>(
   Object.values(REDIRECT_RESPONSE_CODES),
 );
+type RedirectCode =
+  (typeof REDIRECT_RESPONSE_CODES)[keyof typeof REDIRECT_RESPONSE_CODES];
 
 function checkIsRedirectResponseCode(
   responseCode: number | undefined,
-): responseCode is number {
+): responseCode is RedirectCode {
   return responseCode !== undefined && redirectResponseCodes.has(responseCode);
 }
 

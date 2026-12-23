@@ -4,7 +4,8 @@ import express, { static as serveStatic } from 'express';
 import { once } from 'node:events';
 import nunjucks from 'nunjucks';
 
-import { env } from './env';
+import { checkIsDevelopmentDebug, env } from './env';
+import { installGracefulShutdown } from './graceful-shutdown';
 import {
   cacheControlMiddleware,
   contextMiddleware,
@@ -13,35 +14,27 @@ import {
   helmetMiddleware,
   htmlSecurityMiddleware,
   languageMiddleware,
-  mocksRouter,
   readinessMiddleware,
   setStaticCacheHeaders,
   sourceMapsMiddleware,
   ssrMiddleware,
 } from './middleware';
-import {
-  cacheService,
-  closeCriticalCssPool,
-  destroyCriticalCssPool,
-  loadSsrAssets,
-  loggerService,
-} from './services';
+import { cacheService, loggerService } from './services';
 import {
   acceptedLanguages,
   getLanguage,
-  installGracefulShutdown,
   liveReload,
   printDevelopmentBanner,
-  serverReadiness,
-  trackServerTask,
+  serverState,
 } from './utils';
 
 const METHOD_NOT_ALLOWED_STATUS = 405;
 const ssrPaths = acceptedLanguages.map((lang) => `/${lang}{/*ssrPath}`);
 
 async function startServer() {
-  cacheService.initialize();
-  await loadSsrAssets();
+  if (env.CACHE && (env.CACHE_RENDER || env.CACHE_CRITICAL_CSS)) {
+    cacheService.initialize();
+  }
 
   const app = express();
 
@@ -50,7 +43,7 @@ async function startServer() {
       autoescape: true,
       express: app,
     })
-    .addGlobal('env', env);
+    .addGlobal('liveReloadPath', env.CLIENT_LIVE_RELOAD_PATH);
 
   app
     .disable('x-powered-by')
@@ -75,9 +68,6 @@ async function startServer() {
     )
     .get('/health', healthMiddleware)
     .use(readinessMiddleware)
-    .use('/api/mocks', mocksRouter)
-    .use('/{:lang}', languageMiddleware)
-    .use('/{:lang}', contextMiddleware)
     .use(
       '/public',
       sourceMapsMiddleware,
@@ -87,38 +77,28 @@ async function startServer() {
         setHeaders: setStaticCacheHeaders,
       }),
     )
-    .get(ssrPaths, htmlSecurityMiddleware, (request, response) =>
-      trackServerTask(ssrMiddleware(request, response)),
-    )
+    .use(htmlSecurityMiddleware)
+    .use('/{:lang}', languageMiddleware, contextMiddleware)
+    .get(ssrPaths, ssrMiddleware)
     .all(ssrPaths, (_request, response) =>
       response
         .setHeader('Allow', 'GET, HEAD')
         .sendStatus(METHOD_NOT_ALLOWED_STATUS),
     )
-    .use('/{*splat}', htmlSecurityMiddleware, (request, response) =>
+    .use('/{*splat}', (request, response) =>
       response.status(404).render('404', {
         lang: getLanguage(request),
-        nonce: request.nonce,
       }),
     )
     .use(errorMiddleware);
 
-  const server = app.listen(env.PORT);
-  installGracefulShutdown({
-    budgetMs: env.SHUTDOWN_BUDGET_MS,
-    closeResources: async () => {
-      await closeCriticalCssPool();
-      await cacheService.close();
-    },
-    forceCloseResources: () => {
-      destroyCriticalCssPool();
-      cacheService.destroy();
-    },
-    logger: loggerService.logger,
-    server,
-  });
+  const server = checkIsDevelopmentDebug()
+    ? app.listen(env.PORT, '127.0.0.1')
+    : app.listen(env.PORT);
+  installGracefulShutdown(server);
   await once(server, 'listening');
-  serverReadiness.isReady = !serverReadiness.isDraining;
+  if (serverState.status === 'DRAINING') return;
+  serverState.status = 'OK';
   if (!env.IS_PROD) printDevelopmentBanner(env.PORT);
 }
 
@@ -126,6 +106,5 @@ try {
   await startServer();
 } catch (error) {
   loggerService.logger.fatal(error);
-  cacheService.destroy();
-  process.exitCode = 1;
+  process.exit(1);
 }

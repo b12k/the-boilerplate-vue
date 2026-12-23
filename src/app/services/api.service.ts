@@ -1,73 +1,62 @@
-import type { Context } from '@server/services';
 import type { Logger } from 'pino';
 
-import { create as createAxios, isAxiosError } from 'axios';
+import { create as createAxios, getAdapter, isCancel } from 'axios';
 
-import type {
-  DemoArchitecture,
-  DemoOverview,
-  DemoProject,
-  DemoRun,
-} from './api.types';
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    cancelKey?: string;
+  }
+}
+
+const replacedRequest = Symbol('Replaced request');
+
+function checkIsReplacedRequest(error: unknown) {
+  if (!isCancel(error)) return false;
+  const signal = error.config?.signal;
+  return signal instanceof AbortSignal && signal.reason === replacedRequest;
+}
 
 function createApi(
-  context: Context,
+  apiUrl: string,
   logger: Logger,
   ssrAbortSignal?: AbortSignal,
 ) {
-  const apiClient = createAxios({
-    baseURL: context.apiUrl,
-    ...(ssrAbortSignal && { signal: ssrAbortSignal }),
-  });
+  const api = createAxios({ baseURL: apiUrl });
+  const pendingByKey = new Map<string, AbortController>();
 
-  apiClient.interceptors.request.use((requestConfig) => {
-    const requestAbortSignal = requestConfig.signal;
+  api.interceptors.request.use((config) => {
     if (ssrAbortSignal) {
-      requestConfig.signal =
-        requestAbortSignal instanceof AbortSignal &&
-        requestAbortSignal !== ssrAbortSignal
-          ? AbortSignal.any([ssrAbortSignal, requestAbortSignal])
+      config.signal =
+        config.signal instanceof AbortSignal
+          ? AbortSignal.any([ssrAbortSignal, config.signal])
           : ssrAbortSignal;
     }
-    logger.info({ endpoint: requestConfig.url, source: 'http' }, 'API request');
-    return requestConfig;
+    logger.info({ endpoint: config.url, source: 'http' }, 'API request');
+    const { cancelKey } = config;
+    if (!cancelKey) return config;
+
+    // Scope cleanup to dispatch, even when an adapter throws without a config.
+    const adapter = getAdapter(config.adapter, config);
+    config.adapter = async (request) => {
+      request.adapter = adapter;
+      const controller = new AbortController();
+      request.signal =
+        request.signal instanceof AbortSignal
+          ? AbortSignal.any([controller.signal, request.signal])
+          : controller.signal;
+      pendingByKey.get(cancelKey)?.abort(replacedRequest);
+      pendingByKey.set(cancelKey, controller);
+      try {
+        return await adapter(request);
+      } finally {
+        if (pendingByKey.get(cancelKey) === controller) {
+          pendingByKey.delete(cancelKey);
+        }
+      }
+    };
+    return config;
   });
-
-  async function fetchApi<T>(
-    endpoint: string,
-    requestAbortSignal?: AbortSignal,
-    params?: { fail: boolean },
-  ) {
-    const { data: apiResponse } = await apiClient.get<T>(endpoint, {
-      ...(params && { params }),
-      ...(requestAbortSignal && { signal: requestAbortSignal }),
-    });
-    return apiResponse;
-  }
-
-  return {
-    fetchArchitecture: (requestAbortSignal?: AbortSignal) =>
-      fetchApi<DemoArchitecture>('/architecture', requestAbortSignal),
-    fetchOverview: (requestAbortSignal?: AbortSignal) =>
-      fetchApi<DemoOverview>('/overview', requestAbortSignal),
-    fetchProject(id: string, requestAbortSignal?: AbortSignal) {
-      return fetchApi<DemoProject>(
-        `/projects/${encodeURIComponent(id)}`,
-        requestAbortSignal,
-      ).catch((error: unknown): undefined => {
-        if (isAxiosError(error) && error.response?.status === 404) return;
-        throw error;
-      });
-    },
-    fetchRun(shouldSimulateFailure: boolean, requestAbortSignal?: AbortSignal) {
-      return fetchApi<DemoRun>('/run', requestAbortSignal, {
-        fail: shouldSimulateFailure,
-      });
-    },
-    setNavigationAbortSignal(navigationAbortSignal: AbortSignal) {
-      apiClient.defaults.signal = navigationAbortSignal;
-    },
-  };
+  return api;
 }
 
-export { createApi };
+export { checkIsReplacedRequest, createApi };

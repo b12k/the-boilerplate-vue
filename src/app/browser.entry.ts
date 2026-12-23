@@ -5,8 +5,9 @@ import { createWebHistory } from 'vue-router';
 import type { InitialState } from './create-app';
 
 import { createApp } from './create-app';
-import { execRoutePreFetch } from './router';
+import { installRoutePrefetch } from './router';
 import { createVersionService } from './services';
+import { checkIsReplacedRequest } from './services/api.service';
 import './styles/main.css';
 
 declare global {
@@ -15,79 +16,29 @@ declare global {
 
 async function startClient() {
   const initialState = globalThis.INITIAL_STATE;
-  const history = createWebHistory(initialState.context.baseUrl);
+  const { baseUrl, env, url } = initialState.context;
+  // Remove server-only controls before the router reads the browser location.
+  const queryStart = url.indexOf('?');
+  const search = queryStart === -1 ? '' : url.slice(queryStart);
+  if (location.search !== search) {
+    history.replaceState(
+      history.state,
+      '',
+      location.pathname + search + location.hash,
+    );
+  }
   const logger = pino({ browser: { asObject: true } });
-  const versionService = createVersionService(initialState.context, logger);
-  versionService.start();
-  import.meta.webpackHot?.dispose(versionService.stop);
-  const head = createHead();
-  const { app, router, services, useStore } = await createApp({
-    head,
-    history,
+  const { app, router, services, useStore } = createApp({
+    head: createHead(),
+    history: createWebHistory(baseUrl),
     initialState,
     logger,
   });
 
-  app.mount('#app');
-  app.onUnmount(versionService.stop);
-
-  let navigationAbortController = new AbortController();
-  const navigationAbortControllers = new WeakMap<object, AbortController>();
-  services.api.setNavigationAbortSignal(navigationAbortController.signal);
-
-  function cancelNavigation(to: object) {
-    const cancelledNavigationAbortController =
-      navigationAbortControllers.get(to);
-    cancelledNavigationAbortController?.abort();
-    navigationAbortControllers.delete(to);
-    if (cancelledNavigationAbortController === navigationAbortController) {
-      navigationAbortController = new AbortController();
-      services.api.setNavigationAbortSignal(navigationAbortController.signal);
-    }
-  }
-
-  router.beforeEach(async (to, from) => {
-    navigationAbortController.abort();
-    const routeAbortController = new AbortController();
-    navigationAbortController = routeAbortController;
-    navigationAbortControllers.set(to, routeAbortController);
-    services.api.setNavigationAbortSignal(routeAbortController.signal);
-
-    try {
-      await execRoutePreFetch(
-        to,
-        {
-          isSsr: false,
-          logger: services.logger,
-          prefetchAbortSignal: routeAbortController.signal,
-          useStore,
-        },
-        from,
-      );
-      return true;
-    } catch (error) {
-      if (routeAbortController.signal.aborted) return true;
-
-      routeAbortController.abort();
-      services.logger.error(error);
-      return false;
-    }
-  });
-
-  router.afterEach((to, _, failure) => {
-    if (failure) cancelNavigation(to);
-    navigationAbortControllers.delete(to);
-  });
-
-  // Vue Router delivers navigation errors through a callback hook.
-  router.onError((error, to) => {
-    cancelNavigation(to);
-    services.logger.error(error);
-  });
-
   app.config.errorHandler = (error, _, info) => {
+    if (checkIsReplacedRequest(error)) return;
     services.logger.error(error, info);
-    if (initialState.context.isProd) return;
+    if (!import.meta.webpackHot) return;
 
     setTimeout(
       () =>
@@ -100,6 +51,16 @@ async function startClient() {
       0,
     );
   };
+  await router.isReady();
+  installRoutePrefetch(router, logger, useStore);
+  app.mount('#app');
+
+  if (!env.CLIENT_LIVE_RELOAD_PATH) {
+    const versionService = createVersionService(initialState.context, logger);
+    versionService.start();
+    app.onUnmount(versionService.stop);
+    import.meta.webpackHot?.dispose(versionService.stop);
+  }
 }
 
 try {

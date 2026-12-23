@@ -1,77 +1,153 @@
-import type { Env } from '@server/env';
 import type { Request } from 'express';
 
-import { env as baseEnv } from '@server/env';
+import { checkIsDevelopmentDebug, clientEnv, env } from '@server/env';
 import {
   createRequestPropertyExtractor,
-  overrideEnv,
+  decodeUrlComponent,
   parseJson,
 } from '@server/utils';
-import { omit } from 'es-toolkit/object';
+import { omit, pick } from 'es-toolkit/object';
 import { UAParser } from 'ua-parser-js';
+import { z } from 'zod';
 
-type BuildContext = ReturnType<typeof buildContext>;
+import { buildId } from './ssr-assets.service';
 
-type Context = BuildContext & {
-  cached?: BuildContext | undefined;
-};
+type ClientContext = ReturnType<typeof getClientContext>;
+type Context = ReturnType<typeof buildContext>;
+
+const debugProperties = [
+  'DEBUG_TOKEN',
+  'ENV_OVERRIDES',
+  'REFRESH_RENDER_CACHE',
+  'REFRESH_CRITICAL_CSS_CACHE',
+];
+const apiOrigin = new URL(env.CLIENT_API_URL).origin;
+const overridesSchema = z.strictObject({
+  CACHE_CRITICAL_CSS: z.boolean().optional(),
+  CACHE_RENDER: z.boolean().optional(),
+  CLIENT_API_URL: z
+    .url({ protocol: /^https?$/u })
+    .refine((address) => {
+      const url = new URL(address);
+      return !url.username && !url.password && url.origin === apiOrigin;
+    })
+    .optional(),
+  SERVE_SOURCE_MAPS: z.boolean().optional(),
+});
+
 interface Device {
   type: 'desktop' | 'mobile' | 'tablet';
 }
-function buildContext(request: Request) {
-  const getRequestProperty = createRequestPropertyExtractor(request);
-  const debugOnKeyProperty = getRequestProperty('DEBUG_ON_KEY');
-  const envOverridesProperty = getRequestProperty('ENV_OVERRIDES');
+
+function getClientContext(context: Context) {
+  return pick(context, [
+    'baseUrl',
+    'buildId',
+    'device',
+    'env',
+    'lang',
+    'query',
+    'url',
+  ]);
+}
+
+function getDevice(request: Request): Device {
+  const device = new UAParser(request.headers['user-agent']).getDevice();
+  return {
+    type:
+      device.type === 'mobile' || device.type === 'tablet'
+        ? device.type
+        : 'desktop',
+  };
+}
+
+function getPublicSearch(url: string) {
+  const start = url.indexOf('?');
+  if (start === -1) return '';
+  // Retain bare flags, repeated keys and the original encoding of public parameters.
+  const search = url
+    .slice(start + 1)
+    .split('&')
+    .filter((parameter) => {
+      const name = parameter.split('=', 1)[0] ?? '';
+      return !debugProperties.includes(decodeUrlComponent(name));
+    })
+    .join('&');
+  return search ? `?${search}` : '';
+}
+
+function parseOverrides(json: string) {
+  try {
+    return overridesSchema.safeParse(parseJson<unknown>(json)).data;
+  } catch {
+    // oxlint-disable-next-line unicorn/no-useless-undefined -- Invalid JSON and schema mismatches both keep the server defaults.
+    return undefined;
+  }
+}
+
+function getDebugSettings(request: Request, query = request.query) {
+  const getRequestProperty = createRequestPropertyExtractor(request, query);
   const isDebug =
-    baseEnv.DEBUG ||
-    (Boolean(baseEnv.DEBUG_ON_KEY) &&
-      baseEnv.DEBUG_ON_KEY === debugOnKeyProperty);
+    checkIsDevelopmentDebug() ||
+    (env.DEBUG_TOKEN !== undefined &&
+      env.DEBUG_TOKEN === getRequestProperty('DEBUG_TOKEN'));
+  const json = isDebug && getRequestProperty('ENV_OVERRIDES');
+  const overrides = json ? parseOverrides(json) : undefined;
+  return {
+    canServeSourceMaps: overrides?.SERVE_SOURCE_MAPS ?? env.SERVE_SOURCE_MAPS,
+    getRequestProperty,
+    isDebug,
+    overrides,
+  };
+}
+
+function buildContext(request: Request) {
+  const { query } = request;
+  const { canServeSourceMaps, getRequestProperty, isDebug, overrides } =
+    getDebugSettings(request, query);
   const shouldRefreshRenderCache =
     isDebug && getRequestProperty('REFRESH_RENDER_CACHE') === 'true';
   const shouldRefreshCriticalCssCache =
     isDebug && getRequestProperty('REFRESH_CRITICAL_CSS_CACHE') === 'true';
 
-  let env: Env = baseEnv;
-  if (isDebug && envOverridesProperty) {
-    try {
-      const envOverrides = parseJson<Partial<Env>>(envOverridesProperty);
-      env = overrideEnv(env, envOverrides);
-    } catch {
-      env.IS_OVERRIDDEN = false;
-    }
-  }
-  const uaParser = new UAParser(request.headers['user-agent']);
   const {
-    device: { type: detectedDeviceType },
-  } = uaParser.getResult();
-
-  const deviceType =
-    detectedDeviceType === 'mobile' || detectedDeviceType === 'tablet'
-      ? detectedDeviceType
-      : 'desktop';
-  const device: Device = { type: deviceType };
-  const query: Record<string, unknown> = omit(request.query, ['DEBUG_ON_KEY']);
-  const contextUrl = new URL(request.url, 'http://localhost');
-  contextUrl.searchParams.delete('DEBUG_ON_KEY');
+    CACHE_CRITICAL_CSS,
+    CACHE_RENDER,
+    CLIENT_API_URL,
+    SERVE_SOURCE_MAPS,
+  } = overrides ?? {};
+  const canUseSharedCache =
+    env.CACHE && !CLIENT_API_URL && SERVE_SOURCE_MAPS === undefined;
+  const publicQuery: Record<string, unknown> = omit(query, debugProperties);
 
   return {
-    apiUrl: env.API_URL,
     baseUrl: request.baseUrl,
-    canServeSourceMaps: env.SERVE_SOURCE_MAPS,
-    device,
-    isContextPatched: false,
-    isCriticalCssCacheEnabled: !env.IS_OVERRIDDEN && env.CACHE_CRITICAL_CSS,
+    buildId,
+    canServeSourceMaps,
+    device: getDevice(request),
+    env: {
+      ...clientEnv,
+      CLIENT_API_URL: CLIENT_API_URL ?? clientEnv.CLIENT_API_URL,
+    },
+    isCriticalCssCacheEnabled:
+      canUseSharedCache && (CACHE_CRITICAL_CSS ?? env.CACHE_CRITICAL_CSS),
     isDebug,
-    isEnvOverridden: env.IS_OVERRIDDEN,
-    isProd: env.NODE_ENV !== 'development',
-    isRenderCacheEnabled: !env.IS_OVERRIDDEN && env.CACHE_RENDER,
+    isEnvOverridden: Boolean(overrides),
+    isRenderCacheEnabled:
+      canUseSharedCache && (CACHE_RENDER ?? env.CACHE_RENDER),
     lang: request.params['lang'],
-    query,
+    query: publicQuery,
     shouldRefreshCriticalCssCache,
     shouldRefreshRenderCache,
-    url: contextUrl.pathname + contextUrl.search,
-    version: env.VERSION,
+    url: request.path + getPublicSearch(request.url),
   };
 }
 
-export { buildContext, type Context };
+export {
+  buildContext,
+  type ClientContext,
+  type Context,
+  getClientContext,
+  getDebugSettings,
+  getPublicSearch,
+};

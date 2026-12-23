@@ -5,7 +5,7 @@ export default {
   bracketSpacing: true,
   endOfLine: 'lf',
   htmlWhitespaceSensitivity: 'ignore',
-  ignorePatterns: ['dist', 'node_modules', '.pocketbase'],
+  ignorePatterns: ['dist', 'node_modules'],
   jsxSingleQuote: false,
   printWidth: 80,
   semi: true,

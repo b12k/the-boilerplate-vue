@@ -1,10 +1,16 @@
 import type { Pinia } from 'pinia';
 
-import * as stores from './stores';
-import { bindPiniaToStores } from './utils';
+import { stores } from './stores';
 
 function createUseStore(pinia?: Pinia) {
-  return bindPiniaToStores(stores, pinia);
+  function getStore<Name extends keyof typeof stores>(
+    name: Name,
+  ): ReturnType<(typeof stores)[Name]>;
+  function getStore(name: keyof typeof stores) {
+    return stores[name](pinia);
+  }
+
+  return getStore;
 }
 
 const useStore = createUseStore();

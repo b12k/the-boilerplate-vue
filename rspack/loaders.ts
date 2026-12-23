@@ -45,11 +45,11 @@ const cssLoader = {
   ],
 };
 
-function createImageLoader(isSSR = false) {
+function createImageLoader(isSsr = false) {
   return {
     exclude: env.ICONS_FOLDER_PATH,
     generator: {
-      emit: !isSSR,
+      emit: !isSsr,
       filename: (pathData: PathData) => {
         const extension = path.extname(pathData.filename ?? '').slice(1);
         return `public/images/${extension}/[name].[contenthash:8][ext]`;

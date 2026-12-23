@@ -1,140 +1,116 @@
-import type { Promisable } from 'type-fest';
-
 import { env } from '@server/env';
-import { loggerService } from '@server/services/logger.service';
+import { buildId } from '@server/services/ssr-assets.service';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 
-import { RedisCache } from './redis.cache';
-
-const PENDING = 'pending';
+const PENDING_PREFIX = 'pending:';
 const PENDING_TTL_MARGIN_MS = 1000;
+const MAX_RENDER_READS = 4;
+const INITIAL_DELAY_MS = 15;
+const BACKOFF_FACTOR = 2;
+const MS_PER_SECOND = 1000;
+const salt = env.IS_PROD ? buildId : randomUUID();
 
-interface CacheClient {
-  close: () => Promisable<void>;
-  deleteIfValue: (key: string, expectedValue: string) => Promisable<boolean>;
-  destroy: () => void;
-  get: (key: string) => Promisable<string | undefined>;
-  set: (key: string, value: string, ttlSec?: number) => Promisable<void>;
-  setIfAbsent: (
+async function createRedisClient() {
+  // oxlint-disable-next-line unicorn/no-useless-undefined -- Skip loading the Redis driver when caching is disabled.
+  if (!env.CACHE) return undefined;
+  const { RedisCache } = await import('./redis.cache');
+  return new RedisCache({
+    connectionRetriesCount: env.REDIS_CONNECTION_RETRIES,
+    readTimeoutMs: env.REDIS_READ_TIMEOUT_MS,
+    redisUrl: env.INTERNAL_REDIS_URL,
+  });
+}
+
+const client = await createRedisClient();
+
+interface CacheReservation {
+  release: () => Promise<boolean>;
+  save: (content: string) => Promise<boolean>;
+}
+
+function createCache(namespace: string, budgetMs: number, ttlSec: number) {
+  const prefix = `[${namespace}]:${salt}:`;
+
+  async function read(key: string) {
+    const content = await client?.get(prefix + key);
+    const isPending = content?.startsWith(PENDING_PREFIX) ?? false;
+    return { content: isPending ? undefined : content, isPending };
+  }
+
+  async function reserve(
     key: string,
-    value: string,
-    ttlMs: number,
-  ) => Promisable<boolean>;
-  setIfValue: (params: ConditionalCacheWriteParams) => Promisable<boolean>;
-}
-
-interface ConditionalCacheWriteParams {
-  expectedValue: string;
-  key: string;
-  ttlMs: number;
-  value: string;
-}
-
-class CacheService {
-  private client?: CacheClient;
-
-  private static saltCriticalCssKey(key: string) {
-    return ['[CRITICAL-CSS]', env.CACHE_SALT, key].join(':');
-  }
-
-  private static saltRenderKey(key: string) {
-    return ['[RENDER]', env.CACHE_SALT, key].join(':');
-  }
-
-  public async close() {
-    await this.client?.close();
-  }
-
-  public async deleteCriticalCssPending(key: string) {
-    await this.client?.deleteIfValue(
-      CacheService.saltCriticalCssKey(key),
-      PENDING,
-    );
-  }
-
-  public async deleteRenderPending(key: string) {
-    await this.client?.deleteIfValue(CacheService.saltRenderKey(key), PENDING);
-  }
-
-  public destroy() {
-    this.client?.destroy();
-  }
-
-  public async getCriticalCss(key: string) {
-    const css = await this.client?.get(CacheService.saltCriticalCssKey(key));
-    return css === PENDING ? undefined : css;
-  }
-
-  public async getRender(key: string) {
-    const render = await this.client?.get(CacheService.saltRenderKey(key));
-    const isPending = render === PENDING;
-    return { isPending, render: isPending ? undefined : render };
-  }
-
-  public initialize() {
-    const client = new RedisCache({
-      connectionRetriesCount: env.REDIS_CONNECTION_RETRIES,
-      defaultTtlSec: env.CACHE_RENDER_TTL_SEC,
-      readTimeoutMs: env.REDIS_READ_TIMEOUT_MS,
-      redisUrl: env.REDIS_URL,
+    previous?: string,
+  ): Promise<CacheReservation | undefined> {
+    if (!client) return undefined;
+    const cacheKey = prefix + key;
+    const owner = PENDING_PREFIX + randomUUID();
+    const acquired = await client.setIfValue({
+      expectedValue: previous,
+      key: cacheKey,
+      ttlMs: budgetMs + PENDING_TTL_MARGIN_MS,
+      value: owner,
     });
-    this.client = client;
-
-    // HTTP startup must not await the connection loop.
-    client.connect().catch((error: unknown) => {
-      loggerService.logger.error(
-        error,
-        '[CacheService] Connection to redis server failed!',
-      );
-    });
+    if (!acquired) return undefined;
+    return {
+      release: () => client.deleteIfValue(cacheKey, owner),
+      save: (content) =>
+        client.setIfValue({
+          expectedValue: owner,
+          key: cacheKey,
+          ttlMs: ttlSec * MS_PER_SECOND,
+          value: content,
+        }),
+    };
   }
 
-  public async setCriticalCss(key: string, css: string) {
-    await this.client?.set(
-      CacheService.saltCriticalCssKey(key),
-      css,
-      env.CACHE_CRITICAL_CSS_TTL_SEC,
-    );
-  }
-
-  public async setCriticalCssPending(key: string, cachedCss?: string) {
-    const saltedKey = CacheService.saltCriticalCssKey(key);
-    const ttlMs = env.CACHE_CRITICAL_CSS_BUDGET_MS + PENDING_TTL_MARGIN_MS;
-    const isPending =
-      cachedCss === undefined
-        ? await this.client?.setIfAbsent(saltedKey, PENDING, ttlMs)
-        : await this.client?.setIfValue({
-            expectedValue: cachedCss,
-            key: saltedKey,
-            ttlMs,
-            value: PENDING,
-          });
-    return Boolean(isPending);
-  }
-
-  public setRender(key: string, render: string) {
-    return this.client?.set(
-      CacheService.saltRenderKey(key),
-      render,
-      env.CACHE_RENDER_TTL_SEC,
-    );
-  }
-
-  public async setRenderPending(key: string, cachedRender?: string) {
-    const saltedKey = CacheService.saltRenderKey(key);
-    const ttlMs = env.SSR_RESPONSE_BUDGET_MS + PENDING_TTL_MARGIN_MS;
-    const isPending =
-      cachedRender === undefined
-        ? await this.client?.setIfAbsent(saltedKey, PENDING, ttlMs)
-        : await this.client?.setIfValue({
-            expectedValue: cachedRender,
-            key: saltedKey,
-            ttlMs,
-            value: PENDING,
-          });
-    return Boolean(isPending);
-  }
+  return { read, reserve };
 }
 
-const cacheService = new CacheService();
+const renderCache = createCache(
+  'RENDER',
+  env.SSR_RESPONSE_BUDGET_MS,
+  env.CACHE_RENDER_TTL_SEC,
+);
+const criticalCss = createCache(
+  'CRITICAL-CSS',
+  env.CACHE_CRITICAL_CSS_BUDGET_MS,
+  env.CACHE_CRITICAL_CSS_TTL_SEC,
+);
 
-export { type CacheClient, cacheService, type ConditionalCacheWriteParams };
+async function readRender(
+  key: string,
+  shouldRefresh: boolean,
+  signal: AbortSignal,
+): Promise<{ content?: string | undefined; reservation?: CacheReservation }> {
+  let cached = await renderCache.read(key);
+  if (cached.content && !shouldRefresh) return { content: cached.content };
+  signal.throwIfAborted();
+  if (!cached.isPending) {
+    const reservation = await renderCache.reserve(key, cached.content);
+    if (reservation) return { reservation };
+    cached = await renderCache.read(key);
+  }
+
+  // Share only completed public renders. Each visitor keeps an independent deadline.
+  for (
+    let attempt = 0;
+    cached.isPending && attempt < MAX_RENDER_READS;
+    attempt += 1
+  ) {
+    const delayMs = INITIAL_DELAY_MS * BACKOFF_FACTOR ** attempt;
+    // oxlint-disable-next-line no-await-in-loop -- Back off between Redis reads.
+    await delay(delayMs, undefined, { signal });
+    // oxlint-disable-next-line no-await-in-loop -- Only retry while another process owns the render.
+    cached = await renderCache.read(key);
+  }
+  return { content: cached.content };
+}
+
+const cacheService = {
+  criticalCss,
+  initialize: () => client?.startConnecting(),
+  readRender,
+};
+
+export { type CacheReservation, cacheService };

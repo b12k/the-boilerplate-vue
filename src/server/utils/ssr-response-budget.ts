@@ -1,7 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { trackServerTask } from './server-tasks';
-
 class SsrResponseTimeoutError extends Error {
   public readonly code = 'SSR_RESPONSE_TIMEOUT';
 
@@ -18,14 +16,15 @@ class SsrResponseTimeoutError extends Error {
 
 function createSsrResponseBudget(
   budgetMs: number,
-  ssrAbortSignal?: AbortSignal,
+  ssrAbortSignal: AbortSignal,
 ) {
   const budgetStartedAtMs = performance.now();
   const budgetExpiresAtMs = budgetStartedAtMs + budgetMs;
   const timerAbortController = new AbortController();
-  const timerAbortSignal = ssrAbortSignal
-    ? AbortSignal.any([ssrAbortSignal, timerAbortController.signal])
-    : timerAbortController.signal;
+  const timerAbortSignal = AbortSignal.any([
+    ssrAbortSignal,
+    timerAbortController.signal,
+  ]);
 
   function createTimeoutError() {
     return new SsrResponseTimeoutError(
@@ -39,7 +38,7 @@ function createSsrResponseBudget(
   }
 
   function assertIsWithinBudget() {
-    ssrAbortSignal?.throwIfAborted();
+    ssrAbortSignal.throwIfAborted();
     if (checkIsExpired()) throw createTimeoutError();
   }
 
@@ -53,12 +52,11 @@ function createSsrResponseBudget(
   }
 
   async function waitFor<T>(runOperation: () => Promise<T>) {
-    ssrAbortSignal?.throwIfAborted();
+    ssrAbortSignal.throwIfAborted();
     try {
-      const operationPromise = trackServerTask(runOperation());
-      return await Promise.race([rejectAfterBudget(), operationPromise]);
+      return await Promise.race([runOperation(), rejectAfterBudget()]);
     } catch (error) {
-      ssrAbortSignal?.throwIfAborted();
+      ssrAbortSignal.throwIfAborted();
       throw error;
     } finally {
       timerAbortController.abort();
@@ -68,4 +66,4 @@ function createSsrResponseBudget(
   return { assertIsWithinBudget, checkIsExpired, waitFor };
 }
 
-export { createSsrResponseBudget, SsrResponseTimeoutError };
+export { createSsrResponseBudget };

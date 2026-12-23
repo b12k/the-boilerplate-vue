@@ -1,4 +1,4 @@
-import type { Context } from '@server/services';
+import type { ClientContext } from '@server/services';
 import type { Logger } from 'pino';
 
 import { create as createAxios } from 'axios';
@@ -6,27 +6,25 @@ import { create as createAxios } from 'axios';
 const VERSION_CHECK_INTERVAL_MS = 60_000;
 const VERSION_CHECK_TIMEOUT_MS = 3000;
 
-function createVersionService(context: Context, logger: Logger) {
-  const clientVersion = context.version;
+function createVersionService(context: ClientContext, logger: Logger) {
   const healthClient = createAxios({ timeout: VERSION_CHECK_TIMEOUT_MS });
   let isStarted = false;
   let isChecking = false;
-  const polling: {
-    timer?: ReturnType<typeof setInterval> | undefined;
-  } = {};
+  // oxlint-disable-next-line init-declarations -- Polling starts only while the document is visible.
+  let timer: ReturnType<typeof setInterval> | undefined;
 
   function checkIsPollingActive() {
     return isStarted && !document.hidden;
   }
 
-  async function check() {
+  async function checkVersion() {
     if (!checkIsPollingActive() || isChecking) return;
     isChecking = true;
     try {
       const {
-        data: { version: serverVersion },
-      } = await healthClient.get<{ version: string }>('/health');
-      if (checkIsPollingActive() && serverVersion !== clientVersion) {
+        data: { buildId },
+      } = await healthClient.get<{ buildId: string }>('/health');
+      if (checkIsPollingActive() && buildId && buildId !== context.buildId) {
         globalThis.location.reload();
       }
     } catch (error) {
@@ -39,15 +37,14 @@ function createVersionService(context: Context, logger: Logger) {
   }
 
   function requestCheck() {
-    check().catch((error: unknown) => logger.error(error));
+    checkVersion().catch((error: unknown) => logger.error(error));
   }
 
   function handleVisibilityChange() {
-    clearInterval(polling.timer);
-    polling.timer = undefined;
+    clearInterval(timer);
     if (document.hidden) return;
     requestCheck();
-    polling.timer = setInterval(requestCheck, VERSION_CHECK_INTERVAL_MS);
+    timer = setInterval(requestCheck, VERSION_CHECK_INTERVAL_MS);
   }
 
   function start() {
@@ -59,12 +56,11 @@ function createVersionService(context: Context, logger: Logger) {
 
   function stop() {
     isStarted = false;
-    clearInterval(polling.timer);
-    polling.timer = undefined;
+    clearInterval(timer);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
   }
 
-  return { check, start, stop };
+  return { start, stop };
 }
 
 export { createVersionService };

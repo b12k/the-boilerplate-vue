@@ -11,9 +11,6 @@ export const baseConfig = {
   module: {
     rules: [tsLoader, vueLoader, iconsLoader],
   },
-  output: {
-    path: env.OUTPUT_PATH,
-  },
   plugins: [definePlugin, vuePlugin],
   resolve: {
     extensions: ['.ts', '.js', '.json'],
@@ -21,6 +18,6 @@ export const baseConfig = {
   },
   stats: {
     colors: true,
-    preset: 'minimal',
+    preset: env.STATS_ENABLED ? 'verbose' : 'minimal',
   },
 } satisfies Configuration;

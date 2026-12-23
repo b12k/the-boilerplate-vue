@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 
-import { getContext } from './context.middleware';
+import { getDebugSettings } from '@server/services';
 
 export function sourceMapsMiddleware(
   request: Request,
@@ -15,8 +15,8 @@ export function sourceMapsMiddleware(
     return;
   }
 
-  if (pathname.toLowerCase().includes('.map')) {
-    if (!getContext().canServeSourceMaps) {
+  if (/\.map$/iu.test(pathname)) {
+    if (!getDebugSettings(request).canServeSourceMaps) {
       response.sendStatus(404);
       return;
     }

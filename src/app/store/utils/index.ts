@@ -1,3 +1,2 @@
-export { bindPiniaToStores } from './bind-pinia-to-stores';
-export { hot } from './hot';
+export { enableStoreHmr } from './enable-store-hmr';
 export { initialContextKey } from './initial-context-key';

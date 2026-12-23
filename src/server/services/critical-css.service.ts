@@ -1,6 +1,7 @@
 import type { CriticalCssTask } from '@server/workers/critical-css.worker';
 
 import { env } from '@server/env';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { Piscina } from 'piscina';
 
@@ -12,22 +13,11 @@ const WORKER_IDLE_TIMEOUT_MS = 30_000;
 let criticalCssPool: Piscina<CriticalCssTask, string> | undefined;
 let unfinishedCssTasksCount = 0;
 
-async function closeCriticalCssPool() {
-  await criticalCssPool?.close();
-}
-
-function destroyCriticalCssPool() {
-  criticalCssPool?.destroy().catch((error: unknown) => {
-    loggerService.logger.error(error, 'Failed to destroy critical CSS pool');
-  });
-}
-
 function getCriticalCssPool() {
   if (criticalCssPool) return criticalCssPool;
 
   const workerExtension = path.extname(import.meta.filename);
   criticalCssPool = new Piscina<CriticalCssTask, string>({
-    closeTimeout: env.SHUTDOWN_BUDGET_MS,
     filename: new URL(
       `../workers/critical-css.worker${workerExtension}`,
       import.meta.url,
@@ -44,14 +34,7 @@ function getCriticalCssPool() {
   return criticalCssPool;
 }
 
-async function getCriticalCss(html: string, cssFiles: Array<string>) {
-  const htmlSizeBytes = Buffer.byteLength(html);
-  if (htmlSizeBytes > env.CACHE_CRITICAL_CSS_MAX_HTML_BYTES) {
-    throw new Error(
-      `Critical CSS HTML exceeds ${env.CACHE_CRITICAL_CSS_MAX_HTML_BYTES} bytes`,
-    );
-  }
-
+async function generateCriticalCss(html: string, cssFiles: Array<string>) {
   const maxTasksCount =
     env.CACHE_CRITICAL_CSS_MAX_THREADS + env.CACHE_CRITICAL_CSS_MAX_QUEUE;
   // Piscina keeps abortable tasks in a separate queue; bound every accepted task.
@@ -88,4 +71,12 @@ async function getCriticalCss(html: string, cssFiles: Array<string>) {
   }
 }
 
-export { closeCriticalCssPool, destroyCriticalCssPool, getCriticalCss };
+// The same route can render different elements, classes and lazy style chunks.
+function getCriticalCssKey(html: string, cssFiles: Array<string>) {
+  return createHash('sha256')
+    .update(JSON.stringify(cssFiles))
+    .update(html)
+    .digest('base64url');
+}
+
+export { generateCriticalCss, getCriticalCssKey };
