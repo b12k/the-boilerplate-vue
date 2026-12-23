@@ -7,6 +7,7 @@ import type { InitialState } from './create-app';
 import { createApp } from './create-app';
 import { installRoutePrefetch } from './router';
 import { createVersionService } from './services';
+import { checkIsReplacedRequest } from './services/api.service';
 import './styles/main.css';
 
 declare global {
@@ -35,6 +36,7 @@ async function startClient() {
   });
 
   app.config.errorHandler = (error, _, info) => {
+    if (checkIsReplacedRequest(error)) return;
     services.logger.error(error, info);
     if (!import.meta.webpackHot) return;
 
@@ -50,7 +52,7 @@ async function startClient() {
     );
   };
   await router.isReady();
-  installRoutePrefetch(router, services, useStore);
+  installRoutePrefetch(router, logger, useStore);
   app.mount('#app');
 
   if (!env.CLIENT_LIVE_RELOAD_PATH) {

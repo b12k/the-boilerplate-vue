@@ -17,7 +17,7 @@ pnpm start
 
 Build once and deploy the same artifact to all replicas. `dist/public/manifest.json` carries a unique `buildId`, even if `package.json` still says `0.0.0`. Both caches use this identifier. Production loads the renderer and public manifest once at startup. Visible browser tabs check `/health` and reload on a changed build. Avoid serving different builds behind the same health endpoint.
 
-`pnpm dev` clears `dist` and waits for the browser manifest, SSR entry and development-only `dist/ssr/manifest.json`. The SSR loader uses this second manifest to reload compiled application modules. Set `WDS_PORT` to override the development asset server's default port of `8081`.
+`pnpm dev` clears `dist` and waits for the browser manifest, SSR entry and development-only `dist/ssr/manifest.json`. The SSR loader uses this second manifest to reload compiled application modules. With `DEVELOPMENT_DEBUG=true` the development SSR server binds to `127.0.0.1`. Set `WDS_PORT` to override the development asset server's default port of `8081`.
 
 Use `/health` for readiness. It exposes `ready`, `status`, `version`, `buildId` and `uptime` in milliseconds. Only `OK` is ready. `STARTING` and `DRAINING` return HTTP 503.
 

@@ -5,6 +5,7 @@ import type {
   RouteLocationNormalizedLoaded,
 } from 'vue-router';
 
+import { checkIsReplacedRequest } from '@app/services/api.service';
 import { getMatchedComponents } from '@b12k/vue3-router-gmc';
 
 interface RoutePrefetchConfig {
@@ -19,8 +20,8 @@ export async function prefetchRoute(
   { isSsr, logger, signal, useStore }: RoutePrefetchConfig,
   from?: RouteLocationNormalizedLoaded,
 ) {
-  const { entering, leaving, staying } = await getMatchedComponents(to, from);
-  if (signal.aborted) return false;
+  const { entering, staying } = await getMatchedComponents(to, from);
+  if (signal.aborted) return;
 
   const hooks = [
     ...entering,
@@ -28,7 +29,7 @@ export async function prefetchRoute(
   ]
     .map(({ fetchData }) => fetchData)
     .filter((hook) => hook !== undefined);
-  if (hooks.length === 0) return leaving.length > 0;
+  if (hooks.length === 0) return;
 
   const prefetchPromise = Promise.all(
     hooks.map(async (fetchData) => {
@@ -36,7 +37,7 @@ export async function prefetchRoute(
         signal.throwIfAborted();
         await fetchData(to, useStore);
       } catch (error) {
-        if (!signal.aborted) throw error;
+        if (!signal.aborted && !checkIsReplacedRequest(error)) throw error;
       }
     }),
   );
@@ -47,5 +48,4 @@ export async function prefetchRoute(
     // Observe background failures without making navigation wait for them.
     prefetchPromise.catch((error: unknown) => logger.error(error));
   }
-  return true;
 }

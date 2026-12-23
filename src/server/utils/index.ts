@@ -2,6 +2,7 @@ export * from './debug-json';
 export * from './extract-request-property';
 export * from './get-language';
 export * from './live-reload';
+export * from './normalize-error';
 export * from './parse-json';
 export * from './print-development-banner';
 export * from './redact';

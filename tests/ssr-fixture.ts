@@ -24,6 +24,7 @@ Object.assign(process.env, {
   CLIENT_SECRET: 'undeclared-secret',
   DEBUG_TOKEN: debugToken,
   DEFAULT_LANGUAGE: 'en',
+  DEVELOPMENT_DEBUG: 'false',
   LOG_LEVEL: 'silent',
   NODE_ENV: 'production',
   REDACT_LOGS: 'false',

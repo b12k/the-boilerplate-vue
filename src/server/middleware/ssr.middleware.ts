@@ -13,7 +13,11 @@ import {
   loadSsrAssets,
   productionAssets,
 } from '@server/services';
-import { createSsrResponseBudget, parseJson } from '@server/utils';
+import {
+  createSsrResponseBudget,
+  normalizeError,
+  parseJson,
+} from '@server/utils';
 import nunjucks from 'nunjucks';
 
 import { getContext } from './context.middleware';
@@ -232,7 +236,8 @@ export async function ssrMiddleware(request: Request, response: Response) {
     ssrAbortController.abort(error);
     discardRenderPending();
     if (response.destroyed) return;
-    throw error;
+    // Express treats rejected strings such as "route" as routing instructions.
+    throw normalizeError(error);
   } finally {
     response.off('close', handleClientDisconnect);
   }

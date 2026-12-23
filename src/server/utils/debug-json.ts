@@ -3,10 +3,13 @@ import type { Request } from 'express';
 function getDebugFields(entry: object, computed?: Record<string, unknown>) {
   const fields = new Map<string, unknown>(Object.entries(computed ?? {}));
   if (entry instanceof Error) {
-    fields.set('name', entry.name);
-    fields.set('message', entry.message);
-    fields.set('stack', entry.stack);
-    if ('cause' in entry) fields.set('cause', entry.cause);
+    for (const key of ['name', 'message', 'stack', 'cause'] as const) {
+      try {
+        if (key in entry) fields.set(key, entry[key]);
+      } catch {
+        fields.set(key, '[Unavailable]');
+      }
+    }
   }
   for (const key of Object.keys(entry)) {
     const descriptor = Object.getOwnPropertyDescriptor(entry, key);
@@ -20,29 +23,39 @@ function getDebugValue(root: object, computed?: Record<string, unknown>) {
   const paths = new WeakMap<object, string>();
 
   function visit(entry: unknown, path: string): unknown {
-    if (typeof entry === 'bigint') return `${entry}n`;
-    if (typeof entry === 'function') return `[Function: ${entry.name}]`;
-    if (typeof entry !== 'object' || entry === null) return entry;
-    const reference = paths.get(entry);
-    if (reference) return `[Reference: ${reference}]`;
-    paths.set(entry, path);
-    if (Array.isArray(entry)) {
-      return entry.map((item: unknown, index: number) =>
-        visit(item, `${path}[${index}]`),
+    try {
+      if (typeof entry === 'bigint') return `${entry}n`;
+      if (typeof entry === 'function') return `[Function: ${entry.name}]`;
+      if (typeof entry !== 'object' || entry === null) return entry;
+      const reference = paths.get(entry);
+      if (reference) return `[Reference: ${reference}]`;
+      paths.set(entry, path);
+      if (Array.isArray(entry)) {
+        return entry.map((item: unknown, index: number) =>
+          visit(item, `${path}[${index}]`),
+        );
+      }
+      const fields = getDebugFields(
+        entry,
+        entry === root ? computed : undefined,
       );
+      return Object.fromEntries(
+        [...fields].map(([key, value]) => [
+          key,
+          visit(value, `${path}.${key}`),
+        ]),
+      );
+    } catch {
+      return '[Unavailable]';
     }
-    const fields = getDebugFields(entry, entry === root ? computed : undefined);
-    return Object.fromEntries(
-      [...fields].map(([key, value]) => [key, visit(value, `${path}.${key}`)]),
-    );
   }
 
   return visit(root, '$');
 }
 
-function getDebugRequestValue(request: Request) {
+function getRequestFields(request: Request) {
   // Include the computed Express and HTTP properties alongside all own fields.
-  return getDebugValue(request, {
+  return {
     fresh: request.fresh,
     headers: request.headers,
     headersDistinct: request.headersDistinct,
@@ -63,7 +76,15 @@ function getDebugRequestValue(request: Request) {
     trailers: request.trailers,
     trailersDistinct: request.trailersDistinct,
     xhr: request.xhr,
-  });
+  };
+}
+
+function getDebugRequestValue(request: Request) {
+  try {
+    return getDebugValue(request, getRequestFields(request));
+  } catch {
+    return getDebugValue(request);
+  }
 }
 
 export { getDebugRequestValue, getDebugValue };

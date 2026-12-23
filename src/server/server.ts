@@ -4,7 +4,7 @@ import express, { static as serveStatic } from 'express';
 import { once } from 'node:events';
 import nunjucks from 'nunjucks';
 
-import { env } from './env';
+import { checkIsDevelopmentDebug, env } from './env';
 import { installGracefulShutdown } from './graceful-shutdown';
 import {
   cacheControlMiddleware,
@@ -92,7 +92,9 @@ async function startServer() {
     )
     .use(errorMiddleware);
 
-  const server = app.listen(env.PORT);
+  const server = checkIsDevelopmentDebug()
+    ? app.listen(env.PORT, '127.0.0.1')
+    : app.listen(env.PORT);
   installGracefulShutdown(server);
   await once(server, 'listening');
   if (serverState.status === 'DRAINING') return;

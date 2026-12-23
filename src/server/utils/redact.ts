@@ -87,10 +87,28 @@ function redactHeaderBlock(block: string) {
     .join('\r\n');
 }
 
-// Node keeps a second, alternating name/value copy of each HTTP header.
-function redactPayload(payload: unknown, fieldName = ''): unknown {
-  if (typeof payload === 'string') return redactHeaderBlock(payload);
+function redactPayload(
+  payload: unknown,
+  fieldName = '',
+  isRequestBody = false,
+): unknown {
+  if (typeof payload === 'string') {
+    // Axios stores the outgoing JSON body as a string in error.config.data.
+    const text = payload.trimStart();
+    if (
+      text.startsWith('{') ||
+      /^\[\s*(?:["[{\d-]|true|false|null)/u.test(text)
+    ) {
+      try {
+        return JSON.stringify(redactPayload(parseJson<unknown>(payload)));
+      } catch {
+        return REDACTED;
+      }
+    }
+    return isRequestBody ? REDACTED : redactHeaderBlock(payload);
+  }
   if (Array.isArray(payload)) {
+    // Node keeps a second, alternating name/value copy of each HTTP header.
     if (fieldName !== 'rawHeaders' && fieldName !== 'rawTrailers') {
       return payload.map((entry: unknown) => redactPayload(entry, fieldName));
     }
@@ -103,10 +121,16 @@ function redactPayload(payload: unknown, fieldName = ''): unknown {
   }
   if (typeof payload === 'object' && payload !== null) {
     return Object.fromEntries(
-      Object.entries(payload).map(([name, content]) => [
-        redactText(name),
-        checkIsSensitiveField(name) ? REDACTED : redactPayload(content, name),
-      ]),
+      Object.entries(payload).map(([name, content]) => {
+        const isBody =
+          name === 'body' || (fieldName === 'config' && name === 'data');
+        return [
+          redactText(name),
+          checkIsSensitiveField(name)
+            ? REDACTED
+            : redactPayload(content, name, isBody),
+        ];
+      }),
     );
   }
   return payload;

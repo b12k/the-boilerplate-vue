@@ -2,10 +2,12 @@ import { parseEnv } from '@server/env/env-schema';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
 
 const STREAM_TIMEOUT_MS = 3000;
+const debugToken = randomUUID();
 
 const baseSettings = {
   ACCEPTED_LANGUAGES: 'en',
@@ -16,6 +18,8 @@ const baseSettings = {
 Object.assign(process.env, {
   ...baseSettings,
   CACHE: 'false',
+  DEBUG_TOKEN: debugToken,
+  DEVELOPMENT_DEBUG: 'false',
   NODE_ENV: 'development',
 });
 
@@ -55,11 +59,18 @@ await test('a request cannot enable caches when CACHE is off', async () => {
   const server = express()
     .use(cookieParser())
     .get('/', (request, response) => {
-      const context = buildContext(request);
-      response.json([
-        context.isRenderCacheEnabled,
-        context.isCriticalCssCacheEnabled,
-      ]);
+      const {
+        isCriticalCssCacheEnabled,
+        isDebug,
+        isEnvOverridden,
+        isRenderCacheEnabled,
+      } = buildContext(request);
+      response.json({
+        isCriticalCssCacheEnabled,
+        isDebug,
+        isEnvOverridden,
+        isRenderCacheEnabled,
+      });
     })
     .listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -68,13 +79,19 @@ await test('a request cannot enable caches when CACHE is off', async () => {
     assert.ok(address && typeof address === 'object');
     const result = await fetch(`http://127.0.0.1:${address.port}/`, {
       headers: {
+        DEBUG_TOKEN: debugToken,
         ENV_OVERRIDES: JSON.stringify({
           CACHE_CRITICAL_CSS: true,
           CACHE_RENDER: true,
         }),
       },
     });
-    assert.deepEqual(await result.json(), [false, false]);
+    assert.deepEqual(await result.json(), {
+      isCriticalCssCacheEnabled: false,
+      isDebug: true,
+      isEnvOverridden: true,
+      isRenderCacheEnabled: false,
+    });
   } finally {
     await server[Symbol.asyncDispose]();
   }

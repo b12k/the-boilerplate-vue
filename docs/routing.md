@@ -34,6 +34,7 @@ Register the [article store](stores.md), then create `src/app/pages/page-article
 ```
 
 - `getStore` is bound to the app performing the navigation. Use it inside `fetchData`, including after an `await`.
+- The router skips hooks for a superseded lazy route. Requests already started by a store keep running when you navigate away. Use [cancelKey](services.md#replace-a-pending-request) to replace a pending request in a store action.
 - `shouldRefetch` repeats the hook when the component stays mounted, for example when the ID changes.
 - Browser navigation waits for `fetchData` by default. Set `meta: { shouldAwaitPrefetch: false }` on a route to continue while requests run. Render loading and error states for this mode. SSR always waits.
 - Set `to.meta.responseCode = 404` for a missing record or `503` for a temporary outage. Unhandled failures go through the server error handler or cancel client navigation. Configure [render cache keys](caching.md) on the server.

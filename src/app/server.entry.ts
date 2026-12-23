@@ -1,7 +1,6 @@
 import type { ClientContext } from '@server/services';
 import type { Logger } from 'pino';
 
-import { checkIsRedirectResponseCode } from '@server/utils/check-is-redirect-response-code';
 import { createHead } from '@unhead/vue/server';
 import { omit } from 'es-toolkit/object';
 import { createMemoryHistory } from 'vue-router';
@@ -9,7 +8,11 @@ import { renderToString } from 'vue/server-renderer';
 
 import { createApp } from './create-app';
 import { prefetchRoute } from './router';
-import { execInSsrOrAbort } from './utils';
+import {
+  checkIsRedirectResponseCode,
+  execInSsrOrAbort,
+  normalizeError,
+} from './utils';
 
 type Render = typeof render;
 
@@ -63,7 +66,7 @@ async function render(
   // oxlint-disable-next-line init-declarations -- Only populated on the first unhandled component error.
   let renderError: Error | undefined;
   app.config.errorHandler = (error) => {
-    renderError ??= Error.isError(error) ? error : new Error(String(error));
+    renderError ??= normalizeError(error);
   };
   const ssrContext = { modules: new Set<string>() };
   const html = await execInSsrOrAbort(

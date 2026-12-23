@@ -21,6 +21,22 @@ async function submitFeedback(message: string) {
 
 Use this in setup and call `submitFeedback` from a form handler. The app provides `servicesKey` during startup. Supply it explicitly when mounting isolated components in tests. The former string injection key and Vue global `$services` have been removed.
 
-`api` is the app's [Axios client](../src/app/services/api.service.ts). It logs request endpoints and applies the SSR or browser navigation signal automatically. An individual request may pass its own `AbortSignal` in the Axios config. Either signal can cancel it. Keep endpoints free of secrets.
+`api` is the app's [Axios client](../src/app/services/api.service.ts). It logs request endpoints, so keep them free of secrets. The SSR deadline, a disconnected SSR client or an explicit request `AbortSignal` can cancel a request.
 
-The browser cancels superseded transitions. Active requests survive failed transitions and query-only changes without refetch. A successful departure or replacement fetch cancels the old scope. Guard against stale writes in actions that start multiple overlapping requests.
+## Replace a pending request
+
+Browser navigation leaves HTTP requests running. By default, even identical requests run independently. To replace an earlier request, pass the same non-empty `cancelKey` to both calls. Use the store and action name when only the latest result matters:
+
+```ts
+async fetchArticle(id: string) {
+  const { data } = await this.$services.api.get<{ title: string }>(
+    `/articles/${encodeURIComponent(id)}`,
+    { cancelKey: 'article.fetchArticle' },
+  );
+  this.title = data.title;
+}
+```
+
+Keys are local to one API client and apply across URLs and HTTP methods. Leave the key out for independent operations such as loading multiple pages or posting comments. Cancelling a request cannot undo a write the server already received.
+
+The replaced promise rejects with `ERR_CANCELED`. Route prefetch and the browser's Vue error handler ignore cancellations caused by `cancelKey`. In a store that catches errors, check `isCancel(error)` from Axios before showing a failure. The store owns updates to page state, including any checks needed after additional asynchronous work.

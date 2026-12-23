@@ -31,9 +31,6 @@ function getPageAssets(
   return { css: [...css], js: [...js] };
 }
 
-// Rspack emits the SSR renderer as CommonJS, including its development require cache.
-const requireRenderer = createRequire(import.meta.url);
-
 async function readClientManifest() {
   return parseJson<ClientManifest>(
     await readFile(env.ASSETS_MANIFEST_PATH, 'utf8'),
@@ -41,6 +38,8 @@ async function readClientManifest() {
 }
 
 async function loadSsrAssets() {
+  // A shared CommonJS parent would retain every previous development renderer.
+  const requireRenderer = createRequire(import.meta.url);
   const manifest = await readClientManifest();
   if (!env.IS_PROD) {
     const ssrManifest = parseJson<Record<string, string>>(
