@@ -9,7 +9,6 @@ const { logger } = loggerService;
 
 function forceShutdown(reason: string, error?: Error) {
   logger.error({ budgetMs, err: error, reason }, 'Forced server shutdown');
-  // oxlint-disable-next-line node/no-process-exit -- A stuck request must not block shutdown.
   process.exit(1);
 }
 
@@ -31,7 +30,6 @@ export function installGracefulShutdown(server: Server) {
         { durationMs: performance.now() - startedAtMs, signal },
         'Server shutdown completed',
       );
-      // oxlint-disable-next-line node/no-process-exit -- Only HTTP responses must finish.
       process.exit(0);
     });
   }

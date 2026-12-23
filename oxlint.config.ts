@@ -59,6 +59,12 @@ export default {
       },
     },
     {
+      files: ['src/server/**'],
+      rules: {
+        'unicorn/no-process-exit': 'off',
+      },
+    },
+    {
       files: ['**/*.d.ts'],
       rules: {
         // Ambient declarations may intentionally have no top-level import or export.

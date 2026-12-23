@@ -106,6 +106,5 @@ try {
   await startServer();
 } catch (error) {
   loggerService.logger.fatal(error);
-  // oxlint-disable-next-line node/no-process-exit -- Redis may already be connected.
   process.exit(1);
 }
