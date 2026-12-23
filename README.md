@@ -58,6 +58,6 @@ pnpm stats        # Build and serve the browser bundle report
 
 The browser build targets `esnext`. Stop `pnpm dev` before running commands that rebuild `dist`.
 
-Add [Rstest](https://rstest.rs/) cases alongside the [client router example](tests/client/router.test.ts) or the [server configuration example](tests/server/env.test.ts). `pnpm test` is an alias for `pnpm check:test`. Both run without building `dist` or starting Redis.
+Add [Rstest](https://rstest.rs/) cases alongside the [client router example](tests/client/router.test.ts) or the [server configuration example](tests/server/env.test.ts). `pnpm check:test` runs without building `dist` or starting Redis.
 
 `pnpm deps:check` follows [.ncurc.json](.ncurc.json). Use `pnpm outdated` to include TypeScript. The current `vue-tsc` and SWC loader require the TypeScript 6 toolchain.
