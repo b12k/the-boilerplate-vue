@@ -60,7 +60,8 @@ The browser build targets `esnext`. Stop `pnpm dev` before running commands that
 
 `pnpm check:test` runs [Rstest](https://rstest.rs/) without building `dist` or starting Redis. Use these examples as starting points:
 
-- [Vue component](tests/client/page-404.test.ts): render the 404 page to HTML and check that its home link keeps the current language.
+- [Vue component](tests/client/action-link.test.ts): pass a URL and slot content to [ActionLink](src/app/components/action-link.vue), used twice on the [home page](src/app/pages/page-home.vue).
+- [Vue page](tests/client/page-404.test.ts): render the 404 page to HTML and check that its home link keeps the current language.
 - [Pinia store](tests/client/context.store.test.ts): hydrate separate stores for two languages.
 - [API service](tests/client/api.service.test.ts): replace a pending request by `cancelKey` using a local Axios adapter.
 - [Client router](tests/client/router.test.ts): navigate to an unknown URL.

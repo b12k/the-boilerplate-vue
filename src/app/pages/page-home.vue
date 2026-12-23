@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import ActionLink from '@app/components/action-link.vue';
   import { useStore } from '@app/store';
   import { useHead } from '@unhead/vue';
 
@@ -10,9 +11,6 @@
     meta: [{ content: description, name: 'description' }],
     title: 'The Boilerplate Vue',
   });
-
-  const actionClass =
-    'inline-flex h-12 items-center justify-center gap-2.5 rounded-xl px-5 text-[15px] font-semibold transition-colors';
 </script>
 
 <template>
@@ -86,11 +84,7 @@
             {{ description }}
           </p>
           <div class="mt-9 flex flex-wrap gap-3">
-            <a
-              :class="actionClass"
-              class="bg-[#12362f] text-white hover:bg-emerald-800"
-              :href="`${repository}#start-in-minutes`"
-            >
+            <ActionLink :href="`${repository}#start-in-minutes`">
               Get started
               <svg
                 aria-hidden="true"
@@ -103,11 +97,10 @@
               >
                 <path d="M3 12h17m-7-7 7 7-7 7" />
               </svg>
-            </a>
-            <a
-              :class="actionClass"
-              class="border border-slate-200 bg-white hover:bg-slate-50"
+            </ActionLink>
+            <ActionLink
               :href="`${repository}#make-it-yours`"
+              variant="secondary"
             >
               <svg
                 aria-hidden="true"
@@ -122,7 +115,7 @@
                 <path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14" />
               </svg>
               Documentation
-            </a>
+            </ActionLink>
           </div>
         </div>
 
