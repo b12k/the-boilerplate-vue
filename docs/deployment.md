@@ -9,11 +9,11 @@ Use [.env.example](../.env.example) for local settings and [env-schema.ts](../sr
 ```sh
 pnpm install --frozen-lockfile
 pnpm check
-pnpm test
+pnpm build
 pnpm start
 ```
 
-`pnpm test` builds `dist` and runs `tests/*.test.ts`. The starter ships without test cases. Use `pnpm build` for a build alone. `pnpm start` reads the process environment. `pnpm start:local` loads `.env` and rebuilds on changes. The [Dockerfile](../Dockerfile) installs production dependencies separately and starts the compiled server.
+`pnpm check` includes the client and server tests. `pnpm build` creates `dist`. `pnpm start` reads the process environment. `pnpm start:local` loads `.env` and rebuilds on changes. The [Dockerfile](../Dockerfile) installs production dependencies separately and starts the compiled server.
 
 Build once and deploy the same artifact to all replicas. `dist/public/manifest.json` carries a unique `buildId`, even if `package.json` still says `0.0.0`. Both caches use this identifier. Production loads the renderer and public manifest once at startup. Visible browser tabs check `/health` and reload on a changed build. Avoid serving different builds behind the same health endpoint.
 

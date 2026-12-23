@@ -2,7 +2,7 @@ import type { KnipConfiguration } from 'knip';
 
 export default {
   commitlint: true,
-  entry: ['src/server/workers/*.worker.ts', 'tests/ssr-fixture.ts'],
+  entry: ['src/server/workers/*.worker.ts'],
   ignoreDependencies: [
     // Knip evaluates the Rspack configs in production; this loader is used in development.
     'vue-style-loader',
