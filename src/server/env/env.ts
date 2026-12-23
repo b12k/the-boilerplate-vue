@@ -61,10 +61,4 @@ function checkIsDevelopmentDebug() {
   return !env.IS_PROD && env.DEVELOPMENT_DEBUG;
 }
 
-export {
-  checkIsDevelopmentDebug,
-  clientEnv,
-  env,
-  getClientEnv,
-  PRIVATE_SETTING_PATTERN,
-};
+export { checkIsDevelopmentDebug, clientEnv, env, PRIVATE_SETTING_PATTERN };

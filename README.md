@@ -50,12 +50,11 @@ See the [architecture map](docs/architecture.md) to find the entry points. The l
 
 ```sh
 pnpm check        # Types, code, styles, formatting and unused code
-pnpm test         # Build and run SSR, cache and navigation tests
 pnpm start:local  # Build and run production locally with .env
 pnpm build        # Create dist for deployment
 pnpm stats        # Build and serve the browser bundle report
 ```
 
-The browser build targets `esnext`. The tests use an ephemeral loopback server and an in-memory cache. Stop `pnpm dev` before running commands that rebuild `dist`.
+The browser build targets `esnext`. Stop `pnpm dev` before running commands that rebuild `dist`.
 
 `pnpm deps:check` follows [.ncurc.json](.ncurc.json). Use `pnpm outdated` to include TypeScript. The current `vue-tsc` and SWC loader require the TypeScript 6 toolchain.

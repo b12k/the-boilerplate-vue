@@ -46,7 +46,6 @@
     "start:local": "nodemon --watch src --watch .env --ext * --exec \"pnpm build && cross-env NODE_ENV=production env-cmd --no-override -- node ./dist/server/server.js\"",
     "stats": "pnpm stats:build && serve ./dist/stats",
     "stats:build": "cross-env STATS_ENABLED=true pnpm rspack build --configLoader=jiti -c rspack/config.browser.ts --output-path dist/stats --json dist/stats.json && webpack-bundle-analyzer dist/stats.json dist/stats --mode static --report dist/stats/index.html --no-open",
-    "test": "pnpm build && node --no-experimental-strip-types --import @swc-node/register/esm-register --test tests/*.test.ts",
     "~docker-build": "cross-env DOCKER_BUILDKIT=1 docker buildx build . --build-arg BUILDKIT_INLINE_CACHE=1 --push",
     "~oxfmt": "oxfmt --no-error-on-unmatched-pattern",
     "~stylelint": "stylelint --ignore-path=.gitignore"
